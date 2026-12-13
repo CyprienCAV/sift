@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
-import { load as yamlLoad, dump as yamlDump } from 'js-yaml';
+import ExcelJS from 'exceljs';
+import { XMLBuilder, XMLParser, XMLValidator } from 'fast-xml-parser';
+import { dump as yamlDump, load as yamlLoad } from 'js-yaml';
 
 function stripBom(text) {
   return text.startsWith('\uFEFF') ? text.slice(1) : text;
@@ -87,25 +89,23 @@ function parseCsvRows(rawText) {
   return rows.filter((row) => !(row.length === 1 && row[0].trim() === ''));
 }
 
+function deduplicateHeaders(rawHeaders) {
+  const used = new Map();
+  return rawHeaders.map((header, idx) => {
+    const base = String(header ?? '').trim() || `column_${idx + 1}`;
+    const count = used.get(base) ?? 0;
+    used.set(base, count + 1);
+    return count === 0 ? base : `${base}_${count + 1}`;
+  });
+}
+
 function parseCsvToObjects(rawText) {
   const rows = parseCsvRows(rawText);
   if (rows.length === 0) {
     return [];
   }
 
-  const rawHeaders = rows[0].map((header, idx) => {
-    const trimmed = header.trim();
-    return trimmed || `column_${idx + 1}`;
-  });
-
-  // Assure l'unicité des noms de colonnes
-  const used = new Map();
-  const headers = rawHeaders.map((header) => {
-    const count = used.get(header) ?? 0;
-    used.set(header, count + 1);
-    return count === 0 ? header : `${header}_${count + 1}`;
-  });
-
+  const headers = deduplicateHeaders(rows[0]);
   return rows.slice(1).map((row) => {
     const obj = {};
     for (let i = 0; i < headers.length; i += 1) {
@@ -131,15 +131,37 @@ function isPlainObject(val) {
   return val !== null && typeof val === 'object' && !Array.isArray(val);
 }
 
-function serializeToCsv(data) {
+/**
+ * Déballe une enveloppe XML simple (ex: { root: { item: [...] } }) pour les exports tabulaires (CSV/XLSX).
+ */
+function unwrapTabularData(data) {
+  let current = data;
+  for (let depth = 0; depth < 2; depth += 1) {
+    if (isPlainObject(current)) {
+      const keys = Object.keys(current);
+      if (keys.length === 1) {
+        const inner = current[keys[0]];
+        if (Array.isArray(inner) || isPlainObject(inner)) {
+          current = inner;
+          continue;
+        }
+      }
+    }
+    break;
+  }
+  return current;
+}
+
+function toTabularMatrix(rawData) {
+  const data = unwrapTabularData(rawData);
+
   if (data === null || data === undefined) {
-    return '';
+    return { headers: [], rows: [] };
   }
 
-  // Tableau d'objets (cas standard JSON/YAML -> CSV)
   if (Array.isArray(data)) {
     if (data.length === 0) {
-      return '';
+      return { headers: [], rows: [] };
     }
 
     if (data.every((item) => isPlainObject(item))) {
@@ -154,30 +176,224 @@ function serializeToCsv(data) {
         }
       }
 
-      const lines = [headers.map(escapeCsvCell).join(',')];
-      for (const item of data) {
-        lines.push(headers.map((header) => escapeCsvCell(item[header])).join(','));
-      }
-      return `${lines.join('\n')}\n`;
+      const rows = data.map((item) => headers.map((header) => item[header] ?? ''));
+      return { headers, rows };
     }
 
     if (data.every((item) => Array.isArray(item))) {
-      return `${data.map((row) => row.map(escapeCsvCell).join(',')).join('\n')}\n`;
+      const maxCols = Math.max(...data.map((row) => row.length));
+      const headers = Array.from({ length: maxCols }, (_, i) => `column_${i + 1}`);
+      return { headers, rows: data };
     }
 
-    const lines = ['value', ...data.map((item) => escapeCsvCell(item))];
-    return `${lines.join('\n')}\n`;
+    return {
+      headers: ['value'],
+      rows: data.map((item) => [item]),
+    };
   }
 
-  // Objet unique -> 1 ligne de données
   if (isPlainObject(data)) {
     const headers = Object.keys(data);
-    const values = headers.map((key) => escapeCsvCell(data[key]));
-    return `${headers.map(escapeCsvCell).join(',')}\n${values.join(',')}\n`;
+    const row = headers.map((key) => data[key] ?? '');
+    return { headers, rows: [row] };
   }
 
-  // Valeur primitive
-  return `value\n${escapeCsvCell(data)}\n`;
+  return { headers: ['value'], rows: [[data]] };
+}
+
+function serializeToCsv(data) {
+  if (data === null || data === undefined) {
+    return '';
+  }
+
+  // Cas spécial : tableau de tableaux sans en-têtes synthétiques
+  if (Array.isArray(data) && data.length > 0 && data.every((item) => Array.isArray(item))) {
+    return `${data.map((row) => row.map(escapeCsvCell).join(',')).join('\n')}\n`;
+  }
+
+  const { headers, rows } = toTabularMatrix(data);
+  if (headers.length === 0) {
+    return '';
+  }
+
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+function sanitizeXmlKey(key) {
+  const cleaned = String(key ?? 'field')
+    .trim()
+    .replace(/[^a-zA-Z0-9_.-]/g, '_');
+  if (!cleaned || /^[0-9.-]/.test(cleaned)) {
+    return `_${cleaned || 'field'}`;
+  }
+  return cleaned;
+}
+
+function sanitizeForXml(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeForXml(item));
+  }
+  if (isPlainObject(value)) {
+    const result = {};
+    for (const [k, v] of Object.entries(value)) {
+      const safeKey = k.startsWith('@_') ? `@_${sanitizeXmlKey(k.slice(2))}` : sanitizeXmlKey(k);
+      result[safeKey] = sanitizeForXml(v);
+    }
+    return result;
+  }
+  return value === undefined ? '' : value;
+}
+
+function parseXmlContent(rawText) {
+  const cleaned = stripBom(rawText).trim();
+  if (!cleaned) {
+    return {};
+  }
+
+  const validation = XMLValidator.validate(cleaned);
+  if (validation !== true) {
+    const errMsg = validation?.err?.msg || 'Syntaxe XML invalide';
+    throw createBadInputError(`Fichier XML invalide : ${errMsg}`);
+  }
+
+  const parser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    trimValues: true,
+    parseTagValue: true,
+  });
+
+  const parsed = parser.parse(cleaned);
+  if (isPlainObject(parsed) && Object.hasOwn(parsed, '?xml')) {
+    const copy = { ...parsed };
+    delete copy['?xml'];
+    return copy;
+  }
+  return parsed;
+}
+
+function serializeToXml(data) {
+  const sanitized = sanitizeForXml(data);
+  let rootObj;
+
+  if (Array.isArray(sanitized)) {
+    rootObj = { root: { item: sanitized } };
+  } else if (isPlainObject(sanitized)) {
+    const keys = Object.keys(sanitized);
+    rootObj = keys.length === 1 ? sanitized : { root: sanitized };
+  } else {
+    rootObj = { root: { value: sanitized ?? '' } };
+  }
+
+  const builder = new XMLBuilder({
+    ignoreAttributes: false,
+    attributeNamePrefix: '@_',
+    format: true,
+    indentBy: '  ',
+    suppressEmptyNode: false,
+  });
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${builder.build(rootObj)}`;
+}
+
+function normalizeExcelCellValue(value) {
+  if (value === null || value === undefined) return '';
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'object') {
+    if (Array.isArray(value.richText)) {
+      return value.richText.map((part) => part.text ?? '').join('');
+    }
+    if (Object.hasOwn(value, 'result')) {
+      return normalizeExcelCellValue(value.result);
+    }
+    if (Object.hasOwn(value, 'text')) {
+      return String(value.text ?? '');
+    }
+    if (Object.hasOwn(value, 'hyperlink')) {
+      return String(value.hyperlink ?? '');
+    }
+    return JSON.stringify(value);
+  }
+  return value;
+}
+
+async function parseXlsxFile(inputPath) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(inputPath);
+
+  const worksheet = workbook.worksheets[0];
+  if (!worksheet || worksheet.rowCount === 0) {
+    return [];
+  }
+
+  const rawRows = [];
+  worksheet.eachRow({ includeEmpty: false }, (row) => {
+    const values = [];
+    for (let col = 1; col <= row.cellCount; col += 1) {
+      values.push(normalizeExcelCellValue(row.getCell(col).value));
+    }
+    if (values.some((v) => String(v).trim() !== '')) {
+      rawRows.push(values);
+    }
+  });
+
+  if (rawRows.length === 0) {
+    return [];
+  }
+
+  const headers = deduplicateHeaders(rawRows[0]);
+  return rawRows.slice(1).map((row) => {
+    const obj = {};
+    for (let i = 0; i < headers.length; i += 1) {
+      obj[headers[i]] = row[i] ?? '';
+    }
+    return obj;
+  });
+}
+
+async function serializeToXlsx(data) {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Sift';
+  workbook.created = new Date();
+
+  const worksheet = workbook.addWorksheet('Data');
+  const { headers, rows } = toTabularMatrix(data);
+
+  if (headers.length > 0) {
+    const headerRow = worksheet.addRow(headers);
+    headerRow.font = { bold: true };
+    headerRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FFF1F5F9' },
+    };
+
+    for (const row of rows) {
+      worksheet.addRow(
+        row.map((cell) => {
+          if (cell === null || cell === undefined) return '';
+          if (typeof cell === 'object') return JSON.stringify(cell);
+          return cell;
+        }),
+      );
+    }
+
+    worksheet.columns.forEach((column, idx) => {
+      const headerLen = String(headers[idx] ?? '').length;
+      const maxCellLen = rows.reduce(
+        (max, row) => Math.max(max, String(row[idx] ?? '').length),
+        headerLen,
+      );
+      column.width = Math.min(45, Math.max(12, maxCellLen + 3));
+    });
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return Buffer.from(buffer);
 }
 
 function createBadInputError(message) {
@@ -187,22 +403,28 @@ function createBadInputError(message) {
 }
 
 /**
- * Convertit des fichiers de données structurées (json, csv, yaml, yml)
- * vers json, csv ou yaml.
+ * Convertit des fichiers de données structurées (json, csv, yaml, yml, xml, xlsx)
+ * vers json, csv, yaml, xml ou xlsx.
  */
 export async function convertData(inputPath, inputExt, targetFormat) {
-  const rawContent = await fs.readFile(inputPath, 'utf8');
   let parsed;
 
   try {
-    if (inputExt === 'json') {
-      parsed = JSON.parse(stripBom(rawContent));
-    } else if (inputExt === 'yaml' || inputExt === 'yml') {
-      parsed = yamlLoad(stripBom(rawContent));
-    } else if (inputExt === 'csv') {
-      parsed = parseCsvToObjects(rawContent);
+    if (inputExt === 'xlsx') {
+      parsed = await parseXlsxFile(inputPath);
     } else {
-      throw createBadInputError(`Format de données source non supporté : ${inputExt}`);
+      const rawContent = await fs.readFile(inputPath, 'utf8');
+      if (inputExt === 'json') {
+        parsed = JSON.parse(stripBom(rawContent));
+      } else if (inputExt === 'yaml' || inputExt === 'yml') {
+        parsed = yamlLoad(stripBom(rawContent));
+      } else if (inputExt === 'csv') {
+        parsed = parseCsvToObjects(rawContent);
+      } else if (inputExt === 'xml') {
+        parsed = parseXmlContent(rawContent);
+      } else {
+        throw createBadInputError(`Format de données source non supporté : ${inputExt}`);
+      }
     }
   } catch (err) {
     if (err.status) throw err;
@@ -226,6 +448,14 @@ export async function convertData(inputPath, inputExt, targetFormat) {
 
   if (targetFormat === 'csv') {
     return Buffer.from(serializeToCsv(parsed), 'utf8');
+  }
+
+  if (targetFormat === 'xml') {
+    return Buffer.from(serializeToXml(parsed), 'utf8');
+  }
+
+  if (targetFormat === 'xlsx') {
+    return serializeToXlsx(parsed);
   }
 
   throw createBadInputError(`Format de données cible non supporté : ${targetFormat}`);
