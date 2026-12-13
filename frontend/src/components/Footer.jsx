@@ -30,6 +30,9 @@ export default function Footer() {
           <a href="#converter" className="transition-colors hover:text-[#0F172A] dark:hover:text-white">
             {t('nav.converter')}
           </a>
+          <a href="#history" className="transition-colors hover:text-[#0F172A] dark:hover:text-white">
+            {t('nav.history')}
+          </a>
           <a href="#downloads" className="transition-colors hover:text-[#0F172A] dark:hover:text-white">
             {t('nav.downloads')}
           </a>

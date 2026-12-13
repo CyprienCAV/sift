@@ -6,6 +6,7 @@ import { useTheme } from '../context/ThemeContext.jsx';
 const SECTIONS = [
   { id: 'presentation', key: 'nav.presentation' },
   { id: 'converter', key: 'nav.converter' },
+  { id: 'history', key: 'nav.history' },
   { id: 'downloads', key: 'nav.downloads' },
   { id: 'contact', key: 'nav.contact' },
 ];

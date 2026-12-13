@@ -5,11 +5,13 @@ import ConverterSection from './components/ConverterSection.jsx';
 import DownloadsSection from './components/DownloadsSection.jsx';
 import Footer from './components/Footer.jsx';
 import HeroSection from './components/HeroSection.jsx';
+import HistorySection from './components/HistorySection.jsx';
 import Navbar from './components/Navbar.jsx';
 import Toast from './components/Toast.jsx';
 
 export default function App() {
   const [apiOnline, setApiOnline] = useState(true);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
 
@@ -30,6 +32,10 @@ export default function App() {
     } catch {
       setApiOnline(false);
     }
+  }, []);
+
+  const handleConversionSuccess = useCallback(() => {
+    setHistoryRefreshKey((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
@@ -58,7 +64,9 @@ export default function App() {
           apiOnline={apiOnline}
           onRetryHealth={checkHealth}
           onNotify={notify}
+          onConversionSuccess={handleConversionSuccess}
         />
+        <HistorySection refreshKey={historyRefreshKey} onNotify={notify} />
         <DownloadsSection />
         <ContactsSection onNotify={notify} />
       </main>
