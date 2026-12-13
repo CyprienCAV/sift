@@ -3,7 +3,23 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 
 const CARD_ICONS = [Layers, Zap, ShieldCheck];
 
-const FORMAT_BADGES = ['PNG', 'JPG', 'TIFF', 'BMP', 'PDF', 'DOCX', 'MD', 'HTML', 'TXT', 'JSON', 'CSV', 'YAML'];
+const FORMAT_BADGES = [
+  'PNG',
+  'JPG',
+  'TIFF',
+  'BMP',
+  'ICO',
+  'PDF',
+  'DOCX',
+  'MD',
+  'HTML',
+  'TXT',
+  'JSON',
+  'CSV',
+  'YAML',
+  'XML',
+  'XLSX',
+];
 
 export default function HeroSection() {
   const { t, dict } = useLanguage();

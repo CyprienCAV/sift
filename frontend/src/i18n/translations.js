@@ -6,6 +6,7 @@ export const translations = {
     nav: {
       presentation: 'Présentation',
       converter: 'Convertisseur',
+      history: 'Historique',
       downloads: 'Téléchargements',
       contact: 'Contact',
       themeLight: 'Passer en mode clair',
@@ -20,7 +21,7 @@ export const translations = {
       eyebrow: 'Convertisseur multi-formats',
       title: 'Convertissez tous vos fichiers, sans friction.',
       subtitle:
-        'Images, documents et données structurées transformés en un instant. Glissez vos fichiers, appliquez un preset et récupérez un résultat propre — localement et sans trace.',
+        'Images, documents, PDF et données structurées transformés en un instant. Glissez vos fichiers, comparez la compression en direct et récupérez un résultat propre — localement et sans trace.',
       ctaPrimary: 'Ouvrir le convertisseur',
       ctaSecondary: 'Voir les éditions',
       formatsLabel: 'Formats pris en charge',
@@ -28,17 +29,17 @@ export const translations = {
         {
           title: 'Multi-fichiers en lot',
           description:
-            'Traitez un fichier isolé ou des dizaines simultanément, avec regroupement automatique en archive .ZIP ou fusion d’images en un seul PDF.',
+            'Traitez un fichier isolé ou des dizaines simultanément, avec regroupement automatique en archive .ZIP, renommage par lot ou fusion en un seul PDF.',
         },
         {
           title: 'Ultra-léger',
           description:
-            'Une interface épurée et un moteur pur JavaScript réactif, pensé pour convertir en quelques secondes sans surcharge ni publicité.',
+            'Une interface épurée et un moteur pur JavaScript réactif, pensé pour convertir et compresser en quelques secondes sans surcharge ni publicité.',
         },
         {
           title: '100 % local & privé',
           description:
-            'Vos fichiers transitent sur votre instance locale, sont convertis à la volée puis automatiquement purgés dès le téléchargement terminé.',
+            'Vos fichiers transitent sur votre instance locale, sont nettoyés de leurs métadonnées EXIF/GPS puis automatiquement purgés dès le téléchargement terminé.',
         },
       ],
     },
@@ -55,6 +56,7 @@ export const translations = {
       dropActive: 'Relâchez pour ajouter vos fichiers',
       browseFiles: 'Parcourir',
       queueTitle: 'Fichiers sélectionnés',
+      compareButton: 'Comparer Avant / Après',
       clearAll: 'Tout retirer',
       removeFile: 'Retirer {name}',
       fileCountOne: '1 fichier',
@@ -69,7 +71,8 @@ export const translations = {
       targetFormatHintEmpty:
         'Déposez au moins un fichier pour filtrer automatiquement les formats de sortie compatibles.',
       targetFormatHintFiltered:
-        'Filtrage actif selon {category} — {count} format(s) compatible(s).',
+        'Filtrage actif selon {category} — {count} option(s) compatible(s).',
+      sameFormatButton: 'Compresser sans convertir',
       categories: {
         image: 'Images',
         document: 'Texte & Documents',
@@ -82,15 +85,53 @@ export const translations = {
       asZipHint: 'Empaquette le résultat dans une archive ZIP téléchargeable.',
       asZipAutoNote: 'Activé automatiquement dès que plusieurs fichiers sont convertis séparément.',
       mergePdfLabel: 'Fusionner en un seul PDF',
-      mergePdfHint: 'Assemble toutes vos images en un unique document PDF multi-pages.',
+      mergePdfHint:
+        'Assemble vos images et/ou fichiers PDF en un unique document PDF multi-pages optimisé.',
+      advancedTitle: 'Options avancées',
+      advancedActive: 'Actif',
+      resizeLabel: 'Redimensionnement proportionnel',
+      resizeHint: 'Dimensions maximales en pixels (sans déformation ni agrandissement).',
+      maxWidthLabel: 'Largeur max (px)',
+      maxHeightLabel: 'Hauteur max (px)',
+      stripMetadataLabel: 'Supprimer les métadonnées (EXIF / GPS)',
+      stripMetadataHint:
+        'Ré-encode proprement vos images et PDF sans données de localisation ni auteur.',
+      renameLabel: 'Renommage par lot',
+      renamePreview: 'Aperçu :',
       convertButton: 'Convertir',
       convertButtonCount: 'Convertir ({count})',
       convertingButton: 'Conversion en cours…',
       successDownload: 'Conversion réussie : "{filename}" téléchargé.',
       errorGeneric: 'La conversion a échoué. Vérifiez vos fichiers et réessayez.',
+      magicMismatchSig:
+        'Le fichier "{file}" ne correspond pas au format .{expected} (signature détectée : {detected}).',
+      magicCorrupt:
+        'Le fichier "{file}" ne correspond pas au format .{expected} (fichier mal renommé ou corrompu).',
+      magicBinaryInText:
+        'Le fichier "{file}" semble être un fichier binaire ({detected}) et non un fichier .{expected}.',
+      magicEmpty:
+        'Le fichier "{file}" est vide et ne correspond pas au format .{expected}.',
       presetApplied: 'Preset « {name} » appliqué.',
       presetIncompatible:
-        'Preset « {name} » appliqué (qualité {quality} %), mais le format .{format} est incompatible avec les fichiers actuels.',
+        'Preset « {name} » appliqué (qualité {quality} %), mais le format {format} est incompatible avec les fichiers actuels.',
+    },
+    comparator: {
+      title: 'Comparateur Avant / Après',
+      subtitle: 'Faites glisser le curseur pour comparer l’original et le résultat compressé en direct.',
+      selectImage: 'Choisir une image',
+      close: 'Fermer',
+      originalSize: 'Poids original',
+      compressedSize: 'Poids compressé',
+      savings: 'Gain estimé',
+      dimensions: 'Dimensions finales',
+      originalLabel: 'Original',
+      compressedLabel: 'Compressé',
+      sliderAria: 'Curseur de comparaison Avant / Après',
+      loading: 'Calcul de l’aperçu…',
+      liveQualityLabel: 'Ajuster la qualité en direct',
+      dragHint: 'Glissez la poignée gauche / droite',
+      applyQuality: 'Appliquer ({quality}%)',
+      errorGeneric: 'Impossible de générer la prévisualisation de compression.',
     },
     presets: {
       title: 'Mes Presets',
@@ -101,6 +142,8 @@ export const translations = {
       qualityBadge: 'Qualité {value}%',
       zipBadge: 'Archive ZIP',
       singleBadge: 'Direct',
+      sameFormatOption: 'Compresser sans convertir (same)',
+      sameFormatBadge: 'Identique',
       editAction: 'Modifier',
       deleteAction: 'Supprimer',
       confirmDelete: 'Confirmer ?',
@@ -122,6 +165,31 @@ export const translations = {
       deletedToast: 'Preset supprimé.',
       validationName: 'Veuillez renseigner un nom pour ce preset.',
     },
+    history: {
+      sectionTag: 'Historique & Statistiques',
+      title: 'Suivi de vos conversions locales',
+      subtitle:
+        'Chaque conversion est enregistrée en base SQLite pour mesurer vos gains de stockage.',
+      refresh: 'Actualiser',
+      clearAll: 'Vider l’historique',
+      confirmClear: 'Confirmer ?',
+      cancel: 'Annuler',
+      kpiConversions: 'Total conversions',
+      kpiFiles: 'Fichiers traités',
+      kpiSavedSpace: 'Espace total économisé',
+      recentTitle: 'Conversions récentes',
+      empty: 'Aucune conversion enregistrée pour le moment. Lancez une conversion ci-dessus !',
+      colDate: 'Date',
+      colFiles: 'Fichiers',
+      colFormats: 'Formats',
+      colSize: 'Avant → Après',
+      colGain: 'Gain',
+      colExport: 'Export',
+      colAction: 'Action',
+      deleteEntry: 'Supprimer cette entrée',
+      deletedEntryToast: 'Entrée d’historique supprimée.',
+      clearedAllToast: 'Historique vidé.',
+    },
     downloads: {
       sectionTag: 'Téléchargements',
       title: 'Sift sur tous vos supports',
@@ -138,7 +206,7 @@ export const translations = {
             'Aucune installation requise. Déposez vos fichiers, gérez vos presets SQLite et convertissez en lot directement depuis cette interface.',
           features: [
             'Conversion multi-fichiers & export .ZIP',
-            'Presets et fiches contact persistés localement',
+            'Comparateur Avant/Après & historique SQLite',
             'Interface responsive Clair / Sombre, FR / EN',
           ],
           cta: 'Utiliser maintenant',
@@ -185,7 +253,7 @@ export const translations = {
       sectionTag: 'Contact & Extensions',
       title: 'Fiches contact & demandes d’extensions',
       subtitle:
-        'Besoin d’un nouveau format (WEBP, AVIF, XLSX…) ou d’un retour technique ? Créez une fiche suivie en base SQLite.',
+        'Besoin d’un nouveau format (WEBP, AVIF, SVG…) ou d’un retour technique ? Créez une fiche suivie en base SQLite.',
       formTitle: 'Nouvelle demande',
       nameLabel: 'Nom',
       namePlaceholder: 'Alex Moreau',
@@ -235,6 +303,7 @@ export const translations = {
     nav: {
       presentation: 'Overview',
       converter: 'Converter',
+      history: 'History',
       downloads: 'Downloads',
       contact: 'Contact',
       themeLight: 'Switch to light mode',
@@ -249,7 +318,7 @@ export const translations = {
       eyebrow: 'Multi-format file converter',
       title: 'Convert every file, without the friction.',
       subtitle:
-        'Transform images, documents, and structured data in seconds. Drop your files, apply a preset, and download clean results — locally and privately.',
+        'Transform images, documents, PDFs, and structured data in seconds. Drop your files, inspect live compression before downloading, and keep full local privacy.',
       ctaPrimary: 'Open converter',
       ctaSecondary: 'Explore editions',
       formatsLabel: 'Supported formats',
@@ -257,17 +326,17 @@ export const translations = {
         {
           title: 'Batch multi-file',
           description:
-            'Convert a single file or dozens at once, with automatic .ZIP packaging or multi-image merging into a single PDF.',
+            'Convert a single file or dozens at once, with automatic .ZIP packaging, batch renaming patterns, or single-PDF merging.',
         },
         {
           title: 'Ultra-lightweight',
           description:
-            'A focused interface paired with a pure JavaScript engine designed for fast conversions with zero clutter or ads.',
+            'A focused interface paired with a pure JavaScript engine designed for fast conversions and compression with zero clutter or ads.',
         },
         {
           title: '100% local & private',
           description:
-            'Your files stay on your local instance, are converted on the fly, and are automatically purged right after download.',
+            'Your files stay on your local instance, are stripped of EXIF/GPS metadata, and are automatically purged right after download.',
         },
       ],
     },
@@ -284,6 +353,7 @@ export const translations = {
       dropActive: 'Drop files to add them',
       browseFiles: 'Browse files',
       queueTitle: 'Selected files',
+      compareButton: 'Compare Before / After',
       clearAll: 'Clear all',
       removeFile: 'Remove {name}',
       fileCountOne: '1 file',
@@ -298,7 +368,8 @@ export const translations = {
       targetFormatHintEmpty:
         'Drop at least one file to automatically filter compatible output formats.',
       targetFormatHintFiltered:
-        'Filtered for {category} — {count} compatible format(s).',
+        'Filtered for {category} — {count} compatible option(s).',
+      sameFormatButton: 'Compress without converting',
       categories: {
         image: 'Images',
         document: 'Text & Documents',
@@ -311,15 +382,53 @@ export const translations = {
       asZipHint: 'Packages converted output into a downloadable ZIP file.',
       asZipAutoNote: 'Automatically enabled when converting multiple files separately.',
       mergePdfLabel: 'Merge into a single PDF',
-      mergePdfHint: 'Combines all dropped images into one multi-page PDF document.',
+      mergePdfHint:
+        'Combines your images and/or PDF documents into one optimized multi-page PDF.',
+      advancedTitle: 'Advanced options',
+      advancedActive: 'Active',
+      resizeLabel: 'Proportional resize',
+      resizeHint: 'Maximum dimensions in pixels (preserves aspect ratio, never upscales).',
+      maxWidthLabel: 'Max width (px)',
+      maxHeightLabel: 'Max height (px)',
+      stripMetadataLabel: 'Strip metadata (EXIF / GPS)',
+      stripMetadataHint:
+        'Cleanly re-encodes images and PDFs without GPS location or author metadata.',
+      renameLabel: 'Batch renaming',
+      renamePreview: 'Preview:',
       convertButton: 'Convert',
       convertButtonCount: 'Convert ({count})',
       convertingButton: 'Converting…',
       successDownload: 'Conversion complete: downloaded "{filename}".',
       errorGeneric: 'Conversion failed. Please check your files and try again.',
+      magicMismatchSig:
+        'File "{file}" does not match .{expected} format (detected signature: {detected}).',
+      magicCorrupt:
+        'File "{file}" does not match .{expected} format (misnamed or corrupted binary header).',
+      magicBinaryInText:
+        'File "{file}" appears to be a binary file ({detected}) rather than .{expected}.',
+      magicEmpty:
+        'File "{file}" is empty and does not match .{expected} format.',
       presetApplied: 'Applied preset "{name}".',
       presetIncompatible:
-        'Applied preset "{name}" ({quality}% quality), but .{format} is incompatible with your current files.',
+        'Applied preset "{name}" ({quality}% quality), but {format} is incompatible with your current files.',
+    },
+    comparator: {
+      title: 'Before / After Comparator',
+      subtitle: 'Drag the handle to compare the original image against live compressed output.',
+      selectImage: 'Select an image',
+      close: 'Close',
+      originalSize: 'Original size',
+      compressedSize: 'Compressed size',
+      savings: 'Estimated savings',
+      dimensions: 'Final dimensions',
+      originalLabel: 'Original',
+      compressedLabel: 'Compressed',
+      sliderAria: 'Before and after comparison slider',
+      loading: 'Generating preview…',
+      liveQualityLabel: 'Adjust quality live',
+      dragHint: 'Drag the handle left or right',
+      applyQuality: 'Apply ({quality}%)',
+      errorGeneric: 'Could not generate compression preview.',
     },
     presets: {
       title: 'Saved Presets',
@@ -330,6 +439,8 @@ export const translations = {
       qualityBadge: 'Quality {value}%',
       zipBadge: 'ZIP Archive',
       singleBadge: 'Direct',
+      sameFormatOption: 'Compress without converting (same)',
+      sameFormatBadge: 'Same',
       editAction: 'Edit',
       deleteAction: 'Delete',
       confirmDelete: 'Confirm?',
@@ -351,6 +462,31 @@ export const translations = {
       deletedToast: 'Preset deleted.',
       validationName: 'Please enter a name for this preset.',
     },
+    history: {
+      sectionTag: 'History & Statistics',
+      title: 'Local conversion activity',
+      subtitle:
+        'Every conversion is logged in SQLite so you can track total files processed and space saved.',
+      refresh: 'Refresh',
+      clearAll: 'Clear history',
+      confirmClear: 'Confirm?',
+      cancel: 'Cancel',
+      kpiConversions: 'Total conversions',
+      kpiFiles: 'Files processed',
+      kpiSavedSpace: 'Total space saved',
+      recentTitle: 'Recent conversions',
+      empty: 'No conversions recorded yet. Run a conversion above to get started!',
+      colDate: 'Date',
+      colFiles: 'Files',
+      colFormats: 'Formats',
+      colSize: 'Before → After',
+      colGain: 'Saved',
+      colExport: 'Export',
+      colAction: 'Action',
+      deleteEntry: 'Delete this entry',
+      deletedEntryToast: 'History entry deleted.',
+      clearedAllToast: 'History cleared.',
+    },
     downloads: {
       sectionTag: 'Downloads',
       title: 'Sift across every workflow',
@@ -367,7 +503,7 @@ export const translations = {
             'Zero setup needed. Drop files, manage SQLite presets, and run batch conversions directly from this web workspace.',
           features: [
             'Batch conversion & automatic .ZIP export',
-            'Locally persisted presets & contact tickets',
+            'Before/After comparator & SQLite history',
             'Responsive Light / Dark & FR / EN interface',
           ],
           cta: 'Use now',
@@ -414,7 +550,7 @@ export const translations = {
       sectionTag: 'Contact & Extensions',
       title: 'Contact tickets & extension requests',
       subtitle:
-        'Need a new format (WEBP, AVIF, XLSX…) or want to share feedback? Submit a ticket persisted in SQLite.',
+        'Need a new format (WEBP, AVIF, SVG…) or want to share feedback? Submit a ticket persisted in SQLite.',
       formTitle: 'New request',
       nameLabel: 'Name',
       namePlaceholder: 'Alex Morgan',
