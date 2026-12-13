@@ -1,13 +1,19 @@
 import {
   AlertTriangle,
   Archive,
+  ChevronDown,
+  ChevronsLeftRight,
   Database,
   Download,
   FileImage,
   FileText,
   Layers,
   Loader2,
+  Minimize2,
   RefreshCw,
+  Shield,
+  SlidersHorizontal,
+  Tag,
   Trash2,
   UploadCloud,
   X,
@@ -15,8 +21,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE_URL, FALLBACK_FORMATS, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import CompareSliderModal from './CompareSliderModal.jsx';
 import PresetModal from './PresetModal.jsx';
 import PresetsPanel from './PresetsPanel.jsx';
+
+const BROWSER_PREVIEWABLE_IMAGES = new Set(['png', 'jpg', 'jpeg', 'bmp']);
 
 function getFileExtension(filename) {
   const parts = String(filename || '').split('.');
@@ -24,22 +33,141 @@ function getFileExtension(filename) {
   return parts.pop().trim().toLowerCase();
 }
 
-function formatFileSize(bytes) {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+function formatFileSize(bytes, lang) {
+  const unitB = lang === 'en' ? 'B' : 'o';
+  const unitKB = lang === 'en' ? 'KB' : 'Ko';
+  const unitMB = lang === 'en' ? 'MB' : 'Mo';
+
+  if (bytes < 1024) return `${bytes} ${unitB}`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ${unitKB}`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} ${unitMB}`;
 }
 
-function getCategoryIcon(category) {
-  if (category === 'image') return FileImage;
-  if (category === 'document') return FileText;
-  if (category === 'data') return Database;
-  return FileText;
+function formatTodayDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
-export default function ConverterSection({ apiOnline, onRetryHealth, onNotify }) {
-  const { t } = useLanguage();
+function sanitizePreviewSegment(rawValue, fallback = 'fichier') {
+  const withoutControl = Array.from(String(rawValue || ''))
+    .map((ch) => (ch.codePointAt(0) < 32 ? '_' : ch))
+    .join('');
+
+  const cleaned = withoutControl
+    .replace(/\.\.+/g, '_')
+    .replace(/[<>:"/\\|?*]/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^[._\s]+|[._\s]+$/g, '')
+    .slice(0, 120)
+    .trim();
+  return cleaned || fallback;
+}
+
+/**
+ * Traduit proprement les erreurs Magic Bytes renvoyées par le backend lorsque l'interface est en anglais.
+ */
+function localizeApiError(message, lang, t) {
+  if (!message) return t('converter.errorGeneric');
+  if (lang !== 'en') return message;
+
+  const sigMismatch = message.match(
+    /^Le fichier "(.+)" ne correspond pas au format \.([A-Z0-9]+) \(signature détectée : (.+)\)\.$/,
+  );
+  if (sigMismatch) {
+    return t('converter.magicMismatchSig', {
+      file: sigMismatch[1],
+      expected: sigMismatch[2],
+      detected: sigMismatch[3],
+    });
+  }
+
+  const corruptMismatch = message.match(
+    /^Le fichier "(.+)" ne correspond pas au format \.([A-Z0-9]+) \(en-tête binaire incompatible/,
+  );
+  if (corruptMismatch) {
+    return t('converter.magicCorrupt', {
+      file: corruptMismatch[1],
+      expected: corruptMismatch[2],
+    });
+  }
+
+  const binaryInText = message.match(
+    /^Le fichier "(.+)" semble être un fichier binaire \((.+)\) et non un fichier \.([A-Z0-9]+)\.$/,
+  );
+  if (binaryInText) {
+    return t('converter.magicBinaryInText', {
+      file: binaryInText[1],
+      detected: binaryInText[2],
+      expected: binaryInText[3],
+    });
+  }
+
+  const emptyFile = message.match(
+    /^Le fichier "(.+)" est vide et ne correspond pas au format \.([A-Z0-9]+)\.$/,
+  );
+  if (emptyFile) {
+    return t('converter.magicEmpty', {
+      file: emptyFile[1],
+      expected: emptyFile[2],
+    });
+  }
+
+  return message;
+}
+
+function FilePreviewThumb({ item, onCompare }) {
+  const [imgError, setImgError] = useState(false);
+  const isUnsupported = !item.category;
+
+  if (item.previewUrl && !imgError && BROWSER_PREVIEWABLE_IMAGES.has(item.ext)) {
+    return (
+      <button
+        type="button"
+        onClick={() => onCompare?.(item.id)}
+        title={item.file.name}
+        className="group relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200/90 transition-transform hover:scale-105 dark:bg-slate-800 dark:ring-slate-700"
+      >
+        <img
+          src={item.previewUrl}
+          alt={item.file.name}
+          onError={() => setImgError(true)}
+          className="h-full w-full object-cover"
+        />
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+        isUnsupported
+          ? 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400'
+          : 'bg-white text-slate-600 ring-1 ring-slate-200/80 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
+      }`}
+    >
+      {item.category === 'image' ? (
+        <FileImage className="h-4 w-4" />
+      ) : item.category === 'data' ? (
+        <Database className="h-4 w-4" />
+      ) : (
+        <FileText className="h-4 w-4" />
+      )}
+    </div>
+  );
+}
+
+export default function ConverterSection({
+  apiOnline,
+  onRetryHealth,
+  onNotify,
+  onConversionSuccess,
+}) {
+  const { lang, t } = useLanguage();
   const fileInputRef = useRef(null);
+  const filesRef = useRef([]);
 
   const [formatsData, setFormatsData] = useState(FALLBACK_FORMATS);
   const [presets, setPresets] = useState([]);
@@ -51,11 +179,37 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
   const [quality, setQuality] = useState(80);
   const [asZip, setAsZip] = useState(false);
   const [mergePdf, setMergePdf] = useState(false);
+
+  // Options avancées (panneau repliable fermé par défaut)
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [maxWidth, setMaxWidth] = useState('');
+  const [maxHeight, setMaxHeight] = useState('');
+  const [stripMetadata, setStripMetadata] = useState(true);
+  const [renamePattern, setRenamePattern] = useState('');
+
   const [activePresetId, setActivePresetId] = useState(null);
   const [converting, setConverting] = useState(false);
+  const [convertError, setConvertError] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPreset, setEditingPreset] = useState(null);
+
+  // Comparateur Avant / Après
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareFileId, setCompareFileId] = useState('');
+
+  // Garde la référence à jour et révoque tous les ObjectURL au démontage
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+
+  useEffect(() => {
+    return () => {
+      for (const item of filesRef.current) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+    };
+  }, []);
 
   const loadBackendData = useCallback(async () => {
     setPresetsLoading(true);
@@ -112,6 +266,19 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
       .join(',');
   }, [formatsData]);
 
+  const sameFormatInputs = useMemo(
+    () =>
+      formatsData.capabilities?.sameFormatCompression ||
+      FALLBACK_FORMATS.capabilities.sameFormatCompression,
+    [formatsData],
+  );
+
+  const pdfMergeInputs = useMemo(
+    () =>
+      formatsData.capabilities?.pdfMergeInputs || FALLBACK_FORMATS.capabilities.pdfMergeInputs,
+    [formatsData],
+  );
+
   const getCategoryForExt = useCallback(
     (ext) => {
       for (const cat of Object.values(formatsData.categories || {})) {
@@ -122,7 +289,7 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
     [formatsData],
   );
 
-  // Analyse intelligente des fichiers déposés : détection d'extensions inconnues, conflits de catégories et intersection des sorties
+  // Analyse intelligente des fichiers déposés
   const analysis = useMemo(() => {
     if (files.length === 0) {
       return {
@@ -130,8 +297,10 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
         unsupportedFiles: [],
         categories: [],
         compatibleOutputs: [],
+        canUseSameFormat: false,
+        allMergeableForPdf: false,
         hasConflict: false,
-        allImages: false,
+        imageFiles: [],
       };
     }
 
@@ -151,6 +320,7 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
     const categories = Array.from(
       new Set(enrichedFiles.map((f) => f.category).filter(Boolean)),
     );
+    const imageFiles = enrichedFiles.filter((f) => f.category === 'image');
 
     if (unsupportedFiles.length > 0) {
       return {
@@ -158,8 +328,10 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
         unsupportedFiles,
         categories,
         compatibleOutputs: [],
+        canUseSameFormat: false,
+        allMergeableForPdf: false,
         hasConflict: false,
-        allImages: false,
+        imageFiles,
       };
     }
 
@@ -169,37 +341,89 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
       intersection = intersection.filter((fmt) => nextSet.has(fmt));
     }
 
-    const hasConflict = intersection.length === 0;
-    const allImages = categories.length === 1 && categories[0] === 'image';
+    const canUseSameFormat = enrichedFiles.every((f) => sameFormatInputs.includes(f.ext));
+    const allMergeableForPdf = enrichedFiles.every((f) => pdfMergeInputs.includes(f.ext));
+    const hasConflict = intersection.length === 0 && !canUseSameFormat;
 
     return {
       enrichedFiles,
       unsupportedFiles,
       categories,
       compatibleOutputs: intersection,
+      canUseSameFormat,
+      allMergeableForPdf,
       hasConflict,
-      allImages,
+      imageFiles,
     };
-  }, [files, formatsData, getCategoryForExt]);
+  }, [files, formatsData, getCategoryForExt, sameFormatInputs, pdfMergeInputs]);
 
   // Format cible effectif dérivé automatiquement selon les fichiers déposés
   const activeTargetFormat = useMemo(() => {
     if (files.length === 0) return targetFormat;
-    if (analysis.compatibleOutputs.length === 0) return '';
+    if (targetFormat === 'same' && analysis.canUseSameFormat) return 'same';
     if (analysis.compatibleOutputs.includes(targetFormat)) return targetFormat;
-    const firstExt = analysis.enrichedFiles[0]?.ext;
-    return (
-      analysis.compatibleOutputs.find((fmt) => fmt !== firstExt) ||
-      analysis.compatibleOutputs[0]
-    );
-  }, [files.length, analysis.compatibleOutputs, analysis.enrichedFiles, targetFormat]);
+    if (analysis.compatibleOutputs.length > 0) {
+      const firstExt = analysis.enrichedFiles[0]?.ext;
+      return (
+        analysis.compatibleOutputs.find((fmt) => fmt !== firstExt) ||
+        analysis.compatibleOutputs[0]
+      );
+    }
+    if (analysis.canUseSameFormat) return 'same';
+    return '';
+  }, [
+    files.length,
+    analysis.compatibleOutputs,
+    analysis.canUseSameFormat,
+    analysis.enrichedFiles,
+    targetFormat,
+  ]);
 
-  const showMergePdf = analysis.allImages && activeTargetFormat === 'pdf' && files.length > 0;
+  const isPdfOutput =
+    activeTargetFormat === 'pdf' ||
+    (activeTargetFormat === 'same' &&
+      analysis.enrichedFiles.length > 0 &&
+      analysis.enrichedFiles.every((f) => f.ext === 'pdf'));
+
+  const showMergePdf = files.length > 1 && analysis.allMergeableForPdf && isPdfOutput;
   const effectiveMergePdf = showMergePdf && mergePdf;
+
+  const hasCustomAdvanced =
+    Boolean(maxWidth.trim()) ||
+    Boolean(maxHeight.trim()) ||
+    !stripMetadata ||
+    Boolean(renamePattern.trim());
+
+  // Aperçu en direct du renommage par lot
+  const renamePreviewFilename = useMemo(() => {
+    const sampleFile = analysis.enrichedFiles[0];
+    const sampleName = sampleFile?.file?.name || 'photo.png';
+    const sampleBase = sampleName.replace(/\.[^.]+$/, '') || 'photo';
+    const sampleExt = sampleFile?.ext || 'png';
+    const outExt =
+      activeTargetFormat === 'same'
+        ? sampleExt === 'yml'
+          ? 'yaml'
+          : sampleExt
+        : activeTargetFormat || 'jpg';
+
+    if (!renamePattern.trim()) {
+      return `${sanitizePreviewSegment(sampleBase, 'photo')}.${outExt}`;
+    }
+
+    const expanded = renamePattern
+      .trim()
+      .replaceAll('{name}', sanitizePreviewSegment(sampleBase, 'photo'))
+      .replaceAll('{date}', formatTodayDate())
+      .replaceAll('{index}', '1');
+
+    return `${sanitizePreviewSegment(expanded, sampleBase)}.${outExt}`;
+  }, [analysis.enrichedFiles, activeTargetFormat, renamePattern]);
 
   const addFiles = (fileList) => {
     const incoming = Array.from(fileList || []);
     if (incoming.length === 0) return;
+    setConvertError('');
 
     setFiles((prev) => {
       const next = [...prev];
@@ -207,7 +431,11 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
         const key = `${file.name}-${file.size}-${file.lastModified}`;
         const alreadyExists = next.some((item) => item.id === key);
         if (!alreadyExists && next.length < 50) {
-          next.push({ id: key, file });
+          const ext = getFileExtension(file.name);
+          const previewUrl = BROWSER_PREVIEWABLE_IMAGES.has(ext)
+            ? URL.createObjectURL(file)
+            : null;
+          next.push({ id: key, file, previewUrl });
         }
       }
       return next;
@@ -215,11 +443,24 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
   };
 
   const removeFile = (id) => {
-    setFiles((prev) => prev.filter((item) => item.id !== id));
+    setConvertError('');
+    setFiles((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((item) => item.id !== id);
+    });
   };
 
   const clearFiles = () => {
-    setFiles([]);
+    setConvertError('');
+    setFiles((prev) => {
+      for (const item of prev) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      return [];
+    });
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -231,12 +472,25 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
     addFiles(e.dataTransfer.files);
   };
 
+  const insertRenameToken = (token) => {
+    setRenamePattern((prev) => {
+      if (!prev.trim()) return token;
+      const needsSeparator = !prev.endsWith('_') && !prev.endsWith('-');
+      return `${prev}${needsSeparator ? '_' : ''}${token}`;
+    });
+  };
+
   const handleApplyPreset = (preset) => {
     setActivePresetId(preset.id);
     setQuality(Number(preset.quality ?? 80));
     setAsZip(Boolean(preset.as_zip));
 
-    if (files.length === 0 || analysis.compatibleOutputs.includes(preset.target_format)) {
+    const compatible =
+      files.length === 0 ||
+      (preset.target_format === 'same' && analysis.canUseSameFormat) ||
+      analysis.compatibleOutputs.includes(preset.target_format);
+
+    if (compatible) {
       setTargetFormat(preset.target_format);
       onNotify?.({
         type: 'info',
@@ -248,7 +502,10 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
         message: t('converter.presetIncompatible', {
           name: preset.name,
           quality: preset.quality,
-          format: preset.target_format.toUpperCase(),
+          format:
+            preset.target_format === 'same'
+              ? t('presets.sameFormatBadge')
+              : preset.target_format.toUpperCase(),
         }),
       });
     }
@@ -294,6 +551,7 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
     }
 
     setConverting(true);
+    setConvertError('');
     try {
       const { blob, filename } = await api.convertFiles({
         files: files.map((item) => item.file),
@@ -301,6 +559,10 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
         quality,
         asZip,
         mergePdf: effectiveMergePdf,
+        maxWidth: maxWidth.trim() || undefined,
+        maxHeight: maxHeight.trim() || undefined,
+        stripMetadata,
+        renamePattern: renamePattern.trim() || undefined,
       });
 
       const downloadUrl = URL.createObjectURL(blob);
@@ -312,18 +574,27 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
       link.remove();
       setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
 
+      onConversionSuccess?.();
       onNotify?.({
         type: 'success',
         message: t('converter.successDownload', { filename }),
       });
     } catch (err) {
+      const friendlyMsg = localizeApiError(err.message, lang, t);
+      setConvertError(friendlyMsg);
       onNotify?.({
         type: 'error',
-        message: err.message || t('converter.errorGeneric'),
+        message: friendlyMsg,
       });
     } finally {
       setConverting(false);
     }
+  };
+
+  const openComparator = (fileId) => {
+    if (analysis.imageFiles.length === 0) return;
+    setCompareFileId(fileId || analysis.imageFiles[0].id);
+    setCompareOpen(true);
   };
 
   const canConvert =
@@ -438,10 +709,10 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
               </span>
             </div>
 
-            {/* Liste des fichiers sélectionnés */}
+            {/* Liste des fichiers sélectionnés avec miniatures d'aperçu */}
             {files.length > 0 && (
               <div>
-                <div className="mb-2.5 flex items-center justify-between">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       {t('converter.queueTitle')}
@@ -452,20 +723,34 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
                         : t('converter.fileCountMany', { count: files.length })}
                     </span>
                   </div>
-                  <button
-                    id="converter-clear-files"
-                    type="button"
-                    onClick={clearFiles}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>{t('converter.clearAll')}</span>
-                  </button>
+
+                  <div className="flex items-center gap-2">
+                    {analysis.imageFiles.length > 0 && (
+                      <button
+                        id="converter-compare-btn"
+                        type="button"
+                        onClick={() => openComparator(analysis.imageFiles[0].id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#2563EB]/30 bg-[#2563EB]/[0.06] px-2.5 py-1 text-xs font-semibold text-[#2563EB] transition-colors hover:bg-[#2563EB]/12 dark:border-blue-500/35 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20"
+                      >
+                        <ChevronsLeftRight className="h-3.5 w-3.5" />
+                        <span>{t('converter.compareButton')}</span>
+                      </button>
+                    )}
+
+                    <button
+                      id="converter-clear-files"
+                      type="button"
+                      onClick={clearFiles}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>{t('converter.clearAll')}</span>
+                    </button>
+                  </div>
                 </div>
 
-                <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/90 bg-slate-50/40 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/40">
+                <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/90 bg-slate-50/40 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/40">
                   {analysis.enrichedFiles.map((item) => {
-                    const Icon = getCategoryIcon(item.category);
                     const isUnsupported = !item.category;
                     return (
                       <li
@@ -473,21 +758,13 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
                         className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <div
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                              isUnsupported
-                                ? 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400'
-                                : 'bg-white text-slate-600 ring-1 ring-slate-200/80 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
-                            }`}
-                          >
-                            <Icon className="h-4 w-4" />
-                          </div>
+                          <FilePreviewThumb item={item} onCompare={openComparator} />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium text-[#0F172A] dark:text-slate-100">
                               {item.file.name}
                             </p>
                             <p className="text-xs text-slate-400 tabular-nums dark:text-slate-500">
-                              {formatFileSize(item.file.size)}
+                              {formatFileSize(item.file.size, lang)}
                             </p>
                           </div>
                         </div>
@@ -515,6 +792,28 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
                     );
                   })}
                 </ul>
+              </div>
+            )}
+
+            {/* Alerte : erreur backend / Magic Bytes 400 */}
+            {convertError && (
+              <div
+                id="converter-error-alert"
+                role="alert"
+                className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                  <p className="text-xs leading-relaxed font-medium">{convertError}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConvertError('')}
+                  className="rounded-md p-0.5 text-red-500 hover:bg-red-100 dark:hover:bg-red-500/20"
+                  aria-label="Close"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             )}
 
@@ -556,7 +855,7 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
               </div>
             )}
 
-            {/* Sélecteur intelligent du format de sortie */}
+            {/* Sélecteur intelligent du format de sortie + option "Compresser sans convertir" */}
             <div>
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                 <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -565,48 +864,71 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   {files.length === 0
                     ? t('converter.targetFormatHintEmpty')
-                    : analysis.compatibleOutputs.length > 0
+                    : analysis.compatibleOutputs.length > 0 || analysis.canUseSameFormat
                       ? t('converter.targetFormatHintFiltered', {
                           category: analysis.categories
                             .map((cat) => t(`converter.categories.${cat}`))
                             .join(' & '),
-                          count: analysis.compatibleOutputs.length,
+                          count:
+                            analysis.compatibleOutputs.length +
+                            (analysis.canUseSameFormat ? 1 : 0),
                         })
                       : ''}
                 </span>
               </div>
 
               {files.length === 0 ? (
-                <div className="grid gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/40">
-                  {Object.values(formatsData.categories || {}).map((cat) => (
-                    <div key={cat.id}>
-                      <p className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        {t(`converter.categories.${cat.id}`)}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {cat.outputs.map((fmt) => (
-                          <button
-                            key={`${cat.id}-${fmt}`}
-                            type="button"
-                            onClick={() => {
-                              setTargetFormat(fmt);
-                              setActivePresetId(null);
-                            }}
-                            className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold uppercase transition-colors ${
-                              activeTargetFormat === fmt
-                                ? 'bg-[#2563EB] text-white'
-                                : 'bg-white text-slate-600 ring-1 ring-slate-200/90 hover:text-[#0F172A] dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
-                            }`}
-                          >
-                            .{fmt}
-                          </button>
-                        ))}
+                <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-950/40">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {Object.values(formatsData.categories || {}).map((cat) => (
+                      <div key={cat.id}>
+                        <p className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {t(`converter.categories.${cat.id}`)}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {cat.outputs.map((fmt) => (
+                            <button
+                              key={`${cat.id}-${fmt}`}
+                              type="button"
+                              onClick={() => {
+                                setTargetFormat(fmt);
+                                setActivePresetId(null);
+                              }}
+                              className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold uppercase transition-colors ${
+                                activeTargetFormat === fmt
+                                  ? 'bg-[#2563EB] text-white'
+                                  : 'bg-white text-slate-600 ring-1 ring-slate-200/90 hover:text-[#0F172A] dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
+                              }`}
+                            >
+                              .{fmt}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
+                  {analysis.canUseSameFormat && (
+                    <button
+                      id="target-format-same"
+                      type="button"
+                      onClick={() => {
+                        setTargetFormat('same');
+                        setActivePresetId(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-150 ${
+                        activeTargetFormat === 'same'
+                          ? 'bg-[#2563EB] text-white shadow-sm ring-2 ring-[#2563EB]/25'
+                          : 'border border-slate-200 bg-white text-[#0F172A] hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:border-slate-600'
+                      }`}
+                    >
+                      <Minimize2 className="h-3.5 w-3.5" />
+                      <span>{t('converter.sameFormatButton')}</span>
+                    </button>
+                  )}
+
                   {analysis.compatibleOutputs.map((fmt) => {
                     const selected = activeTargetFormat === fmt;
                     return (
@@ -721,6 +1043,153 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
                   </label>
                 )}
               </div>
+
+              {/* Panneau repliable : Options avancées (fermé par défaut) */}
+              <div className="overflow-hidden rounded-xl border border-slate-200/85 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-950/35">
+                <button
+                  id="advanced-options-toggle"
+                  type="button"
+                  aria-expanded={advancedOpen}
+                  onClick={() => setAdvancedOpen((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-100/70 dark:hover:bg-slate-900/60"
+                >
+                  <div className="flex items-center gap-2">
+                    <SlidersHorizontal className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                    <span className="text-sm font-medium text-[#0F172A] dark:text-slate-100">
+                      {t('converter.advancedTitle')}
+                    </span>
+                    {hasCustomAdvanced && (
+                      <span className="rounded-full bg-[#2563EB]/10 px-2 py-0.5 text-[11px] font-semibold text-[#2563EB] dark:bg-blue-500/20 dark:text-blue-300">
+                        {t('converter.advancedActive')}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronDown
+                    className={`h-4 w-4 text-slate-400 transition-transform duration-150 ${
+                      advancedOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {advancedOpen && (
+                  <div className="space-y-4 border-t border-slate-200/70 px-4 py-4 dark:border-slate-800">
+                    {/* Redimensionnement proportionnel */}
+                    <div>
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        {t('converter.resizeLabel')}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        {t('converter.resizeHint')}
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-3">
+                        <div>
+                          <label
+                            htmlFor="advanced-max-width"
+                            className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                          >
+                            {t('converter.maxWidthLabel')}
+                          </label>
+                          <input
+                            id="advanced-max-width"
+                            type="number"
+                            min={1}
+                            max={16000}
+                            value={maxWidth}
+                            onChange={(e) => setMaxWidth(e.target.value)}
+                            placeholder="1920"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-[#0F172A] outline-none placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="advanced-max-height"
+                            className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                          >
+                            {t('converter.maxHeightLabel')}
+                          </label>
+                          <input
+                            id="advanced-max-height"
+                            type="number"
+                            min={1}
+                            max={16000}
+                            value={maxHeight}
+                            onChange={(e) => setMaxHeight(e.target.value)}
+                            placeholder="1080"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-[#0F172A] outline-none placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Confidentialité : Strip EXIF / GPS */}
+                    <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-slate-200/80 bg-white px-3.5 py-3 dark:border-slate-800 dark:bg-slate-900/70">
+                      <div className="flex items-start gap-2.5">
+                        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-[#2563EB] dark:text-blue-400" />
+                        <div>
+                          <p className="text-xs font-semibold text-[#0F172A] dark:text-slate-100">
+                            {t('converter.stripMetadataLabel')}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            {t('converter.stripMetadataHint')}
+                          </p>
+                        </div>
+                      </div>
+                      <input
+                        id="advanced-strip-metadata"
+                        type="checkbox"
+                        checked={stripMetadata}
+                        onChange={(e) => setStripMetadata(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#2563EB]"
+                      />
+                    </label>
+
+                    {/* Renommage par lot */}
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="advanced-rename-pattern"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                        >
+                          <Tag className="h-3.5 w-3.5 text-[#2563EB] dark:text-blue-400" />
+                          <span>{t('converter.renameLabel')}</span>
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          {['{name}', '{date}', '{index}'].map((token) => (
+                            <button
+                              key={token}
+                              id={`insert-token-${token.slice(1, -1)}`}
+                              type="button"
+                              onClick={() => insertRenameToken(token)}
+                              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-slate-600 transition-colors hover:border-[#2563EB] hover:text-[#2563EB] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-400 dark:hover:text-blue-300"
+                            >
+                              +{token}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <input
+                        id="advanced-rename-pattern"
+                        type="text"
+                        value={renamePattern}
+                        onChange={(e) => setRenamePattern(e.target.value)}
+                        placeholder="{date}_{name}_{index}"
+                        className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-[#0F172A] outline-none placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-500"
+                      />
+
+                      <p
+                        id="advanced-rename-preview"
+                        className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400"
+                      >
+                        {t('converter.renamePreview')}{' '}
+                        <span className="font-mono font-semibold text-[#0F172A] dark:text-slate-200">
+                          {renamePreviewFilename}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Bouton principal Convertir */}
@@ -779,6 +1248,24 @@ export default function ConverterSection({ apiOnline, onRetryHealth, onNotify })
           outputFormats={allOutputFormats}
           onClose={() => setModalOpen(false)}
           onSubmit={handleSavePreset}
+        />
+      )}
+
+      {compareOpen && analysis.imageFiles.length > 0 && (
+        <CompareSliderModal
+          key={compareFileId || analysis.imageFiles[0].id}
+          imageFiles={analysis.imageFiles}
+          initialFileId={compareFileId}
+          initialQuality={quality}
+          targetFormat={activeTargetFormat || 'same'}
+          maxWidth={maxWidth.trim() || undefined}
+          maxHeight={maxHeight.trim() || undefined}
+          stripMetadata={stripMetadata}
+          onApplyQuality={(nextQuality) => {
+            setQuality(nextQuality);
+            setActivePresetId(null);
+          }}
+          onClose={() => setCompareOpen(false)}
         />
       )}
     </section>

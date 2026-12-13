@@ -91,7 +91,9 @@ export default function PresetsPanel({
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#2563EB] ring-1 ring-slate-200/90 dark:bg-slate-900 dark:text-blue-400 dark:ring-slate-700">
                       {isActive && <Check className="h-3 w-3" />}
-                      .{preset.target_format}
+                      {preset.target_format === 'same'
+                        ? t('presets.sameFormatBadge')
+                        : `.${preset.target_format}`}
                     </span>
                   </div>
 

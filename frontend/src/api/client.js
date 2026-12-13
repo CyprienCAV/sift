@@ -7,35 +7,44 @@ export const FALLBACK_FORMATS = {
       id: 'image',
       label: 'Images',
       inputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff'],
-      outputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'pdf'],
+      outputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'ico', 'pdf'],
     },
     document: {
       id: 'document',
       label: 'Texte & Documents',
-      inputs: ['txt', 'md', 'html', 'docx'],
+      inputs: ['txt', 'md', 'html', 'docx', 'pdf'],
       outputs: ['txt', 'html', 'pdf'],
     },
     data: {
       id: 'data',
       label: 'Données',
-      inputs: ['json', 'csv', 'yaml', 'yml'],
-      outputs: ['json', 'csv', 'yaml'],
+      inputs: ['json', 'csv', 'yaml', 'yml', 'xml', 'xlsx'],
+      outputs: ['json', 'csv', 'yaml', 'xml', 'xlsx'],
     },
   },
   conversions: {
-    png: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'pdf'],
-    jpg: ['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'pdf'],
-    jpeg: ['jpeg', 'jpg', 'png', 'bmp', 'tiff', 'pdf'],
-    bmp: ['bmp', 'png', 'jpg', 'jpeg', 'tiff', 'pdf'],
-    tiff: ['tiff', 'png', 'jpg', 'jpeg', 'bmp', 'pdf'],
+    png: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'ico', 'pdf'],
+    jpg: ['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'ico', 'pdf'],
+    jpeg: ['jpeg', 'jpg', 'png', 'bmp', 'tiff', 'ico', 'pdf'],
+    bmp: ['bmp', 'png', 'jpg', 'jpeg', 'tiff', 'ico', 'pdf'],
+    tiff: ['tiff', 'png', 'jpg', 'jpeg', 'bmp', 'ico', 'pdf'],
     txt: ['html', 'pdf', 'txt'],
     md: ['txt', 'html', 'pdf'],
     html: ['txt', 'pdf', 'html'],
     docx: ['txt', 'html', 'pdf'],
-    json: ['csv', 'yaml', 'json'],
-    csv: ['json', 'yaml', 'csv'],
-    yaml: ['json', 'csv', 'yaml'],
-    yml: ['json', 'csv', 'yaml'],
+    pdf: ['pdf'],
+    json: ['csv', 'yaml', 'xml', 'xlsx', 'json'],
+    csv: ['json', 'yaml', 'xml', 'xlsx', 'csv'],
+    yaml: ['json', 'csv', 'xml', 'xlsx', 'yaml'],
+    yml: ['json', 'csv', 'xml', 'xlsx', 'yaml'],
+    xml: ['json', 'csv', 'yaml', 'xlsx', 'xml'],
+    xlsx: ['csv', 'json', 'yaml', 'xml', 'xlsx'],
+  },
+  capabilities: {
+    sameFormatCompression: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'pdf'],
+    pdfMergeInputs: ['pdf', 'png', 'jpg', 'jpeg', 'bmp', 'tiff'],
+    renameVariables: ['{name}', '{date}', '{index}'],
+    imageOptions: ['quality', 'maxWidth', 'maxHeight', 'stripMetadata'],
   },
 };
 
@@ -89,11 +98,21 @@ export const api = {
   // Santé serveur
   getHealth: () => requestJson('/api/health'),
 
-  // Formats supportés et matrice de compatibilité
+  // Formats supportés, matrice de compatibilité et capacités v1.5
   getFormats: () => requestJson('/api/formats'),
 
-  // Conversion multi-fichiers (renvoie { blob, filename })
-  async convertFiles({ files, targetFormat, quality, asZip, mergePdf }) {
+  // Conversion multi-fichiers v1.5 (renvoie { blob, filename })
+  async convertFiles({
+    files,
+    targetFormat,
+    quality,
+    asZip,
+    mergePdf,
+    maxWidth,
+    maxHeight,
+    stripMetadata = true,
+    renamePattern = '',
+  }) {
     const formData = new FormData();
     for (const file of files) {
       formData.append('files', file);
@@ -102,6 +121,17 @@ export const api = {
     formData.append('quality', String(quality));
     formData.append('asZip', asZip ? 'true' : 'false');
     formData.append('mergePdf', mergePdf ? 'true' : 'false');
+    formData.append('stripMetadata', stripMetadata ? 'true' : 'false');
+
+    if (maxWidth !== undefined && maxWidth !== null && String(maxWidth).trim() !== '') {
+      formData.append('maxWidth', String(maxWidth).trim());
+    }
+    if (maxHeight !== undefined && maxHeight !== null && String(maxHeight).trim() !== '') {
+      formData.append('maxHeight', String(maxHeight).trim());
+    }
+    if (typeof renamePattern === 'string' && renamePattern.trim().length > 0) {
+      formData.append('renamePattern', renamePattern.trim());
+    }
 
     const res = await fetch(`${API_BASE_URL}/api/convert`, {
       method: 'POST',
@@ -113,14 +143,17 @@ export const api = {
     }
 
     const blob = await res.blob();
-    const isZipResponse =
-      asZip || (files.length > 1 && !(mergePdf && targetFormat === 'pdf'));
-    const firstBase = files[0]?.name?.replace(/\.[^.]+$/, '') || 'sift-output';
+    const isMergedPdf = mergePdf && (targetFormat === 'pdf' || targetFormat === 'same');
+    const isZipResponse = asZip || (files.length > 1 && !isMergedPdf);
+    const firstFile = files[0];
+    const firstBase = firstFile?.name?.replace(/\.[^.]+$/, '') || 'sift-output';
+    const firstExt = firstFile?.name?.split('.').pop()?.toLowerCase() || 'bin';
+    const resolvedExt = targetFormat === 'same' ? firstExt : targetFormat;
     const fallbackName = isZipResponse
       ? 'sift-converted.zip'
-      : mergePdf && targetFormat === 'pdf'
+      : isMergedPdf
         ? 'sift-merged.pdf'
-        : `${firstBase}.${targetFormat}`;
+        : `${firstBase}.${resolvedExt}`;
 
     const filename = extractFilenameFromDisposition(
       res.headers.get('Content-Disposition'),
@@ -128,6 +161,42 @@ export const api = {
     );
 
     return { blob, filename };
+  },
+
+  // Prévisualisation compression Avant / Après pour 1 image
+  async previewCompress({
+    file,
+    quality = 80,
+    targetFormat = 'same',
+    maxWidth,
+    maxHeight,
+    stripMetadata = true,
+    signal,
+  }) {
+    const formData = new FormData();
+    formData.append('files', file);
+    formData.append('quality', String(quality));
+    formData.append('targetFormat', targetFormat || 'same');
+    formData.append('stripMetadata', stripMetadata ? 'true' : 'false');
+
+    if (maxWidth !== undefined && maxWidth !== null && String(maxWidth).trim() !== '') {
+      formData.append('maxWidth', String(maxWidth).trim());
+    }
+    if (maxHeight !== undefined && maxHeight !== null && String(maxHeight).trim() !== '') {
+      formData.append('maxHeight', String(maxHeight).trim());
+    }
+
+    const res = await fetch(`${API_BASE_URL}/api/preview-compress`, {
+      method: 'POST',
+      body: formData,
+      signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(await parseErrorResponse(res));
+    }
+
+    return res.json();
   },
 
   // CRUD Presets
@@ -164,6 +233,18 @@ export const api = {
     }),
   deleteContact: (id) =>
     requestJson(`/api/contacts/${id}`, {
+      method: 'DELETE',
+    }),
+
+  // Historique & Statistiques SQLite
+  getHistory: (limit = 50) => requestJson(`/api/history?limit=${encodeURIComponent(limit)}`),
+  getHistoryStats: () => requestJson('/api/history/stats'),
+  deleteHistoryEntry: (id) =>
+    requestJson(`/api/history/${id}`, {
+      method: 'DELETE',
+    }),
+  clearHistory: () =>
+    requestJson('/api/history', {
       method: 'DELETE',
     }),
 };
