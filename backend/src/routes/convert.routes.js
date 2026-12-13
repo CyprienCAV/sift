@@ -5,7 +5,13 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOADS_DIR } from '../config/env.js';
 import { getFormatsPayload } from '../config/formats.js';
-import { cleanupPaths, convertUploadedFiles } from '../services/convert.service.js';
+import { recordConversionHistory } from '../db/database.js';
+import {
+  cleanupPaths,
+  convertUploadedFiles,
+  createHttpError,
+  previewImageCompression,
+} from '../services/convert.service.js';
 
 const router = Router();
 
@@ -36,12 +42,43 @@ function buildContentDisposition(filename) {
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
-// GET /api/formats — Catégories et extensions de sortie compatibles par extension d'entrée
+// GET /api/formats — Catégories, extensions compatibles et capacités v1.5
 router.get('/formats', (_req, res) => {
   res.json(getFormatsPayload());
 });
 
-// POST /api/convert — Conversion simple ou multi-fichiers (+ ZIP automatique ou optionnel)
+// POST /api/preview-compress — Prévisualisation JSON (Avant/Après) pour 1 image
+router.post('/preview-compress', upload.any(), async (req, res, next) => {
+  const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+  const filesToCleanup = uploadedFiles.map((file) => file.path);
+
+  try {
+    if (uploadedFiles.length !== 1) {
+      throw createHttpError(
+        400,
+        'Veuillez envoyer exactement 1 image pour la prévisualisation de compression.',
+      );
+    }
+
+    const { quality, targetFormat, maxWidth, maxHeight, stripMetadata } = req.body ?? {};
+    const preview = await previewImageCompression({
+      file: uploadedFiles[0],
+      quality,
+      targetFormat,
+      maxWidth,
+      maxHeight,
+      stripMetadata,
+    });
+
+    return res.json(preview);
+  } catch (err) {
+    return next(err);
+  } finally {
+    await cleanupPaths(filesToCleanup);
+  }
+});
+
+// POST /api/convert — Conversion simple ou multi-fichiers (+ ZIP, fusion PDF, resize, renommage)
 router.post('/convert', upload.any(), async (req, res, next) => {
   const uploadedFiles = Array.isArray(req.files) ? req.files : [];
   const filesToCleanup = uploadedFiles.map((file) => file.path);
@@ -54,7 +91,16 @@ router.post('/convert', upload.any(), async (req, res, next) => {
   };
 
   try {
-    const { targetFormat, quality, asZip, mergePdf } = req.body ?? {};
+    const {
+      targetFormat,
+      quality,
+      asZip,
+      mergePdf,
+      maxWidth,
+      maxHeight,
+      stripMetadata,
+      renamePattern,
+    } = req.body ?? {};
 
     const result = await convertUploadedFiles({
       files: uploadedFiles,
@@ -62,10 +108,22 @@ router.post('/convert', upload.any(), async (req, res, next) => {
       quality,
       asZip,
       mergePdf,
+      maxWidth,
+      maxHeight,
+      stripMetadata,
+      renamePattern,
     });
 
     if (Array.isArray(result.tempFiles)) {
       filesToCleanup.push(...result.tempFiles);
+    }
+
+    if (result.historyMeta) {
+      try {
+        recordConversionHistory(result.historyMeta);
+      } catch (historyErr) {
+        console.error('[Sift History Warning]', historyErr);
+      }
     }
 
     res.setHeader('Content-Type', result.mimeType);

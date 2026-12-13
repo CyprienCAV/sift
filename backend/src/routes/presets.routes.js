@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { ALL_OUTPUT_FORMATS, normalizeExtension } from '../config/formats.js';
+import { PRESET_ALLOWED_FORMATS, normalizeExtension } from '../config/formats.js';
 import { getDb, toPlainRow, toPlainRows } from '../db/database.js';
 
 const router = Router();
@@ -72,9 +72,9 @@ router.post('/', (req, res, next) => {
     }
 
     const normalizedFormat = normalizeExtension(target_format);
-    if (!normalizedFormat || !ALL_OUTPUT_FORMATS.includes(normalizedFormat)) {
+    if (!normalizedFormat || !PRESET_ALLOWED_FORMATS.includes(normalizedFormat)) {
       errors.push(
-        `Le champ "target_format" doit être un format de sortie valide (${ALL_OUTPUT_FORMATS.join(', ')}).`,
+        `Le champ "target_format" doit être un format de sortie valide (${PRESET_ALLOWED_FORMATS.join(', ')}).`,
       );
     }
 
@@ -159,9 +159,9 @@ router.put('/:id', (req, res, next) => {
     let nextFormat = existing.target_format;
     if (hasFormat) {
       const normalized = normalizeExtension(body.target_format);
-      if (!normalized || !ALL_OUTPUT_FORMATS.includes(normalized)) {
+      if (!normalized || !PRESET_ALLOWED_FORMATS.includes(normalized)) {
         errors.push(
-          `Le champ "target_format" doit être un format de sortie valide (${ALL_OUTPUT_FORMATS.join(', ')}).`,
+          `Le champ "target_format" doit être un format de sortie valide (${PRESET_ALLOWED_FORMATS.join(', ')}).`,
         );
       } else {
         nextFormat = normalized;

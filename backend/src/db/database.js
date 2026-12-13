@@ -24,7 +24,7 @@ const DEFAULT_PRESETS = [
 
 /**
  * Initialise la base SQLite native (node:sqlite), crée les dossiers,
- * les tables et insère les presets par défaut si nécessaire.
+ * les tables (contacts, presets, history) et insère les presets par défaut si nécessaire.
  */
 export function initDatabase(dbPath = DATABASE_PATH) {
   if (dbInstance) {
@@ -56,6 +56,18 @@ export function initDatabase(dbPath = DATABASE_PATH) {
       quality INTEGER NOT NULL DEFAULT 80 CHECK (quality >= 10 AND quality <= 100),
       as_zip INTEGER NOT NULL DEFAULT 0 CHECK (as_zip IN (0, 1)),
       description TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      file_count INTEGER NOT NULL CHECK (file_count >= 1),
+      source_formats TEXT NOT NULL,
+      target_format TEXT NOT NULL,
+      original_size INTEGER NOT NULL DEFAULT 0,
+      output_size INTEGER NOT NULL DEFAULT 0,
+      saved_bytes INTEGER NOT NULL DEFAULT 0,
+      as_zip INTEGER NOT NULL DEFAULT 0 CHECK (as_zip IN (0, 1)),
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
@@ -93,6 +105,39 @@ export function getDb() {
     return initDatabase();
   }
   return dbInstance;
+}
+
+export function recordConversionHistory({
+  fileCount,
+  sourceFormats,
+  targetFormat,
+  originalSize,
+  outputSize,
+  asZip,
+}) {
+  const db = getDb();
+  const safeOriginal = Math.max(0, Math.round(Number(originalSize) || 0));
+  const safeOutput = Math.max(0, Math.round(Number(outputSize) || 0));
+  const savedBytes = safeOriginal - safeOutput;
+
+  const result = db
+    .prepare(
+      `INSERT INTO history (
+        file_count, source_formats, target_format,
+        original_size, output_size, saved_bytes, as_zip
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      Math.max(1, Number(fileCount) || 1),
+      String(sourceFormats || ''),
+      String(targetFormat || ''),
+      safeOriginal,
+      safeOutput,
+      savedBytes,
+      asZip ? 1 : 0,
+    );
+
+  return Number(result.lastInsertRowid);
 }
 
 export function closeDatabase() {

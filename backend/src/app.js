@@ -4,6 +4,7 @@ import multer from 'multer';
 import contactsRoutes from './routes/contacts.routes.js';
 import convertRoutes from './routes/convert.routes.js';
 import healthRoutes from './routes/health.routes.js';
+import historyRoutes from './routes/history.routes.js';
 import presetsRoutes from './routes/presets.routes.js';
 
 export function createApp() {
@@ -22,6 +23,7 @@ export function createApp() {
   app.use('/api', healthRoutes);
   app.use('/api/contacts', contactsRoutes);
   app.use('/api/presets', presetsRoutes);
+  app.use('/api/history', historyRoutes);
   app.use('/api', convertRoutes);
 
   // Route 404
