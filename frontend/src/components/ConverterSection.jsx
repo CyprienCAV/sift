@@ -630,7 +630,7 @@ export default function ConverterSection({
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>{t('converter.apiOfflineBanner', { url: API_BASE_URL })}</span>
+              <span>{t('converter.apiOfflineBanner', { url: API_BASE_URL || '/api' })}</span>
             </div>
             <button
               type="button"
