@@ -6,15 +6,19 @@ import { ZipArchive } from 'archiver';
 import { TMP_DIR } from '../config/env.js';
 import {
   ALL_OUTPUT_FORMATS,
+  CATEGORIES,
   OUTPUT_MIME_TYPES,
   getCategoryForInput,
   getCompatibleOutputs,
   isConversionSupported,
   normalizeExtension,
+  resolveTargetFormat,
 } from '../config/formats.js';
+import { validateFileSignature } from '../utils/magicBytes.js';
 import { convertData } from './data.converter.js';
 import { convertDocument } from './document.converter.js';
-import { convertImage, convertImagesToPdf } from './image.converter.js';
+import { convertImageWithDetails } from './image.converter.js';
+import { mergeToSinglePdf, optimizePdf } from './pdf.converter.js';
 
 export function createHttpError(status, message) {
   const err = new Error(message);
@@ -44,13 +48,63 @@ export function parseQualityField(value, defaultValue = 80) {
   return parsed;
 }
 
+export function parseOptionalDimension(value, fieldName) {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 16000) {
+    throw createHttpError(
+      400,
+      `Le paramètre "${fieldName}" doit être un entier positif entre 1 et 16000.`,
+    );
+  }
+  return parsed;
+}
+
+function sanitizeFilenameSegment(rawValue, fallback = 'fichier') {
+  const cleaned = String(rawValue || '')
+    .replace(/\.\.+/g, '_')
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^[._\s]+|[._\s]+$/g, '')
+    .slice(0, 160)
+    .trim();
+
+  return cleaned || fallback;
+}
+
 function sanitizeBaseName(originalName) {
   const rawName = path.parse(originalName || 'fichier').name;
-  const cleaned = rawName
-    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
-    .replace(/\.+$/g, '')
-    .trim();
-  return cleaned || 'fichier';
+  return sanitizeFilenameSegment(rawName, 'fichier');
+}
+
+function formatCurrentDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Applique un motif de renommage optionnel ({name}, {date}, {index})
+ * avec nettoyage strict contre toute tentative de path traversal.
+ */
+function buildOutputBaseName(originalName, renamePattern, index, dateStr) {
+  const cleanOriginalBase = sanitizeBaseName(originalName);
+
+  if (typeof renamePattern !== 'string' || renamePattern.trim().length === 0) {
+    return cleanOriginalBase;
+  }
+
+  const expanded = renamePattern
+    .trim()
+    .replaceAll('{name}', cleanOriginalBase)
+    .replaceAll('{date}', dateStr)
+    .replaceAll('{index}', String(index + 1));
+
+  return sanitizeFilenameSegment(expanded, cleanOriginalBase);
 }
 
 function makeUniqueFilename(baseName, ext, usedNames) {
@@ -118,7 +172,7 @@ export async function cleanupPaths(pathsToRemove) {
 
 /**
  * Orchestre la conversion d'un ou plusieurs fichiers et prépare soit un buffer direct,
- * soit une archive .zip temporaire à streamer puis supprimer.
+ * soit une archive .zip temporaire à streamer puis supprimer, ainsi que les métadonnées d'historique.
  */
 export async function convertUploadedFiles({
   files,
@@ -126,6 +180,10 @@ export async function convertUploadedFiles({
   quality,
   asZip,
   mergePdf,
+  maxWidth,
+  maxHeight,
+  stripMetadata,
+  renamePattern,
 }) {
   if (!Array.isArray(files) || files.length === 0) {
     throw createHttpError(400, 'Aucun fichier fourni pour la conversion.');
@@ -135,19 +193,24 @@ export async function convertUploadedFiles({
   if (!normalizedTarget) {
     throw createHttpError(400, 'Le champ "targetFormat" est obligatoire.');
   }
-  if (!ALL_OUTPUT_FORMATS.includes(normalizedTarget)) {
+  if (normalizedTarget !== 'same' && !ALL_OUTPUT_FORMATS.includes(normalizedTarget)) {
     throw createHttpError(
       400,
-      `Format cible "${normalizedTarget}" non supporté. Formats disponibles : ${ALL_OUTPUT_FORMATS.join(', ')}.`,
+      `Format cible "${normalizedTarget}" non supporté. Formats disponibles : ${ALL_OUTPUT_FORMATS.join(', ')}, same.`,
     );
   }
 
   const parsedQuality = parseQualityField(quality, 80);
   const shouldZip = parseBooleanField(asZip, false);
   const shouldMergePdf = parseBooleanField(mergePdf, false);
+  const parsedMaxWidth = parseOptionalDimension(maxWidth, 'maxWidth');
+  const parsedMaxHeight = parseOptionalDimension(maxHeight, 'maxHeight');
+  const shouldStripMetadata = parseBooleanField(stripMetadata, true);
+  const dateStr = formatCurrentDate();
 
-  // Vérifie la compatibilité de chaque fichier avant de lancer les conversions
-  const preparedFiles = files.map((file) => {
+  // Vérifie l'extension, la compatibilité ET la signature binaire (Magic Bytes) de chaque fichier
+  const preparedFiles = [];
+  for (const file of files) {
     const inputExt = normalizeExtension(path.extname(file.originalname));
     if (!inputExt) {
       throw createHttpError(400, `Le fichier "${file.originalname}" n'a pas d'extension reconnue.`);
@@ -169,36 +232,65 @@ export async function convertUploadedFiles({
       );
     }
 
-    return {
+    await validateFileSignature(file.path, inputExt, file.originalname);
+
+    const effectiveTarget = resolveTargetFormat(inputExt, normalizedTarget);
+    preparedFiles.push({
       ...file,
       inputExt,
       category,
-    };
-  });
+      effectiveTarget,
+    });
+  }
 
-  const allImages = preparedFiles.every((file) => file.category === 'image');
+  const originalSize = preparedFiles.reduce((sum, file) => sum + Number(file.size || 0), 0);
+  const sourceFormats = Array.from(new Set(preparedFiles.map((file) => file.inputExt))).join(',');
 
-  // Cas spécial : fusion de plusieurs images en un seul PDF
-  if (shouldMergePdf && normalizedTarget === 'pdf' && allImages) {
-    const mergedBuffer = await convertImagesToPdf(
-      preparedFiles.map((file) => file.path),
-      parsedQuality,
-    );
+  const allMergeableForPdf = preparedFiles.every(
+    (file) => file.category === 'image' || file.inputExt === 'pdf',
+  );
+
+  // Cas spécial : fusion de plusieurs images et/ou PDF en un seul PDF optimisé
+  if (
+    shouldMergePdf &&
+    allMergeableForPdf &&
+    preparedFiles.every((file) => file.effectiveTarget === 'pdf')
+  ) {
+    const mergedBuffer = await mergeToSinglePdf(preparedFiles, {
+      quality: parsedQuality,
+      maxWidth: parsedMaxWidth,
+      maxHeight: parsedMaxHeight,
+      stripMetadata: shouldStripMetadata,
+    });
+
+    const mergedBase =
+      typeof renamePattern === 'string' && renamePattern.trim().length > 0
+        ? buildOutputBaseName(preparedFiles[0].originalname, renamePattern, 0, dateStr)
+        : 'sift-merged';
 
     const mergedItem = {
-      filename: 'sift-merged.pdf',
+      filename: `${mergedBase}.pdf`,
       buffer: mergedBuffer,
       mimeType: OUTPUT_MIME_TYPES.pdf,
     };
 
     if (shouldZip) {
       const zipPath = await createZipArchiveFile([mergedItem]);
+      const zipStats = await fsp.stat(zipPath);
       return {
         type: 'file',
         filePath: zipPath,
         filename: 'sift-converted.zip',
         mimeType: OUTPUT_MIME_TYPES.zip,
         tempFiles: [zipPath],
+        historyMeta: {
+          fileCount: preparedFiles.length,
+          sourceFormats,
+          targetFormat: normalizedTarget,
+          originalSize,
+          outputSize: zipStats.size,
+          asZip: true,
+        },
       };
     }
 
@@ -208,6 +300,14 @@ export async function convertUploadedFiles({
       filename: mergedItem.filename,
       mimeType: mergedItem.mimeType,
       tempFiles: [],
+      historyMeta: {
+        fileCount: preparedFiles.length,
+        sourceFormats,
+        targetFormat: normalizedTarget,
+        originalSize,
+        outputSize: mergedItem.buffer.length,
+        asZip: false,
+      },
     };
   }
 
@@ -215,42 +315,58 @@ export async function convertUploadedFiles({
   const usedNames = new Set();
   const convertedItems = [];
 
-  for (const file of preparedFiles) {
+  for (let i = 0; i < preparedFiles.length; i += 1) {
+    const file = preparedFiles[i];
+    const target = file.effectiveTarget;
     let buffer;
-    if (file.category === 'image') {
-      buffer = await convertImage(file.path, normalizedTarget, parsedQuality);
+
+    if (file.inputExt === 'pdf') {
+      buffer = await optimizePdf(file.path, { stripMetadata: shouldStripMetadata });
+    } else if (file.category === 'image') {
+      const result = await convertImageWithDetails(file.path, target, {
+        inputExt: file.inputExt,
+        quality: parsedQuality,
+        maxWidth: parsedMaxWidth,
+        maxHeight: parsedMaxHeight,
+        stripMetadata: shouldStripMetadata,
+      });
+      buffer = result.buffer;
     } else if (file.category === 'document') {
-      buffer = await convertDocument(
-        file.path,
-        file.inputExt,
-        normalizedTarget,
-        file.originalname,
-      );
+      buffer = await convertDocument(file.path, file.inputExt, target, file.originalname);
     } else if (file.category === 'data') {
-      buffer = await convertData(file.path, file.inputExt, normalizedTarget);
+      buffer = await convertData(file.path, file.inputExt, target);
     } else {
       throw createHttpError(400, `Catégorie non supportée : ${file.category}`);
     }
 
-    const baseName = sanitizeBaseName(file.originalname);
-    const filename = makeUniqueFilename(baseName, normalizedTarget, usedNames);
+    const baseName = buildOutputBaseName(file.originalname, renamePattern, i, dateStr);
+    const filename = makeUniqueFilename(baseName, target, usedNames);
 
     convertedItems.push({
       filename,
       buffer,
-      mimeType: OUTPUT_MIME_TYPES[normalizedTarget] || 'application/octet-stream',
+      mimeType: OUTPUT_MIME_TYPES[target] || 'application/octet-stream',
     });
   }
 
   // Si plusieurs fichiers OU asZip=true -> regroupement dans un .zip
   if (convertedItems.length > 1 || shouldZip) {
     const zipPath = await createZipArchiveFile(convertedItems);
+    const zipStats = await fsp.stat(zipPath);
     return {
       type: 'file',
       filePath: zipPath,
       filename: 'sift-converted.zip',
       mimeType: OUTPUT_MIME_TYPES.zip,
       tempFiles: [zipPath],
+      historyMeta: {
+        fileCount: preparedFiles.length,
+        sourceFormats,
+        targetFormat: normalizedTarget,
+        originalSize,
+        outputSize: zipStats.size,
+        asZip: true,
+      },
     };
   }
 
@@ -261,5 +377,85 @@ export async function convertUploadedFiles({
     filename: single.filename,
     mimeType: single.mimeType,
     tempFiles: [],
+    historyMeta: {
+      fileCount: preparedFiles.length,
+      sourceFormats,
+      targetFormat: normalizedTarget,
+      originalSize,
+      outputSize: single.buffer.length,
+      asZip: false,
+    },
+  };
+}
+
+/**
+ * Prévisualise la compression / conversion d'une image unique pour un comparateur Avant/Après.
+ */
+export async function previewImageCompression({
+  file,
+  quality,
+  targetFormat = 'same',
+  maxWidth,
+  maxHeight,
+  stripMetadata,
+}) {
+  if (!file) {
+    throw createHttpError(400, 'Aucune image fournie pour la prévisualisation.');
+  }
+
+  const inputExt = normalizeExtension(path.extname(file.originalname));
+  if (!CATEGORIES.image.inputs.includes(inputExt)) {
+    throw createHttpError(
+      400,
+      `La prévisualisation de compression n'accepte que les images (${CATEGORIES.image.inputs.join(', ')}).`,
+    );
+  }
+
+  await validateFileSignature(file.path, inputExt, file.originalname);
+
+  const normalizedTarget = normalizeExtension(targetFormat || 'same');
+  const effectiveTarget = resolveTargetFormat(inputExt, normalizedTarget);
+  const allowedPreviewOutputs = CATEGORIES.image.outputs.filter((fmt) => fmt !== 'pdf');
+
+  if (!allowedPreviewOutputs.includes(effectiveTarget)) {
+    throw createHttpError(
+      400,
+      `Format cible de prévisualisation invalide : "${targetFormat}". Formats autorisés : ${allowedPreviewOutputs.join(', ')}, same.`,
+    );
+  }
+
+  const parsedQuality = parseQualityField(quality, 80);
+  const parsedMaxWidth = parseOptionalDimension(maxWidth, 'maxWidth');
+  const parsedMaxHeight = parseOptionalDimension(maxHeight, 'maxHeight');
+  const shouldStripMetadata = parseBooleanField(stripMetadata, true);
+
+  const { buffer, width, height, mimeType } = await convertImageWithDetails(
+    file.path,
+    effectiveTarget,
+    {
+      inputExt,
+      quality: parsedQuality,
+      maxWidth: parsedMaxWidth,
+      maxHeight: parsedMaxHeight,
+      stripMetadata: shouldStripMetadata,
+    },
+  );
+
+  const originalSize = Number(file.size || 0);
+  const compressedSize = buffer.length;
+  const savedBytes = originalSize - compressedSize;
+  const savedPercent =
+    originalSize > 0 ? Number(((savedBytes / originalSize) * 100).toFixed(1)) : 0;
+
+  return {
+    originalSize,
+    compressedSize,
+    savedBytes,
+    savedPercent,
+    mimeType,
+    targetFormat: effectiveTarget,
+    width,
+    height,
+    previewDataUrl: `data:${mimeType};base64,${buffer.toString('base64')}`,
   };
 }
