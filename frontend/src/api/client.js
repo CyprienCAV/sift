@@ -95,8 +95,13 @@ export function extractFilenameFromDisposition(header, fallbackName) {
 }
 
 export const api = {
-  // Santé serveur
+  // Santé serveur & informations système (standard vs portable USB)
   getHealth: () => requestJson('/api/health'),
+  getSystemInfo: () => requestJson('/api/system/info'),
+  shutdownPortableServer: () =>
+    requestJson('/api/system/shutdown', {
+      method: 'POST',
+    }),
 
   // Formats supportés, matrice de compatibilité et capacités v1.5
   getFormats: () => requestJson('/api/formats'),
