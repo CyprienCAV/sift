@@ -17,6 +17,24 @@ export const translations = {
       openMenu: 'Ouvrir le menu',
       closeMenu: 'Fermer le menu',
     },
+    portable: {
+      badge: 'USB Portable',
+      quitButton: 'Quitter (USB)',
+      confirmTitle: 'Arrêter Sift Portable ?',
+      confirmMessage:
+        'Le serveur local sera arrêté proprement, votre base SQLite sera synchronisée sur la clé et les fichiers temporaires du PC hôte seront purgés.',
+      confirmAction: 'Arrêter et préparer l’éjection',
+      stopping: 'Arrêt en cours…',
+      cancel: 'Annuler',
+      stoppedTitle: 'Sift est arrêté en toute sécurité',
+      stoppedSubtitle:
+        'Tous les fichiers temporaires ont été purgés. Vous pouvez maintenant éjecter votre clé USB en toute sécurité.',
+      stoppedDbSaved: 'Base de données SQLite fermée et enregistrée sur la clé USB',
+      stoppedTempPurged: 'Fichiers temporaires (%TEMP%/sift-work) purgés du PC hôte',
+      stoppedSafeEject: 'Serveur local arrêté — aucun processus résiduel actif',
+      stoppedCloseTab: 'Vous pouvez fermer cet onglet du navigateur.',
+      shutdownError: 'Impossible d’arrêter le serveur portable.',
+    },
     hero: {
       eyebrow: 'Convertisseur multi-formats',
       title: 'Convertissez tous vos fichiers, sans friction.',
@@ -313,6 +331,24 @@ export const translations = {
       apiOffline: 'API offline',
       openMenu: 'Open menu',
       closeMenu: 'Close menu',
+    },
+    portable: {
+      badge: 'USB Portable',
+      quitButton: 'Quit (USB)',
+      confirmTitle: 'Stop Sift Portable?',
+      confirmMessage:
+        'The local server will shut down cleanly, your SQLite database will be flushed to the USB drive, and temporary files on the host PC will be purged.',
+      confirmAction: 'Stop & prepare safe eject',
+      stopping: 'Stopping…',
+      cancel: 'Cancel',
+      stoppedTitle: 'Sift has stopped safely',
+      stoppedSubtitle:
+        'All temporary host files have been purged. You can now safely eject your USB drive.',
+      stoppedDbSaved: 'SQLite database cleanly closed and saved on the USB drive',
+      stoppedTempPurged: 'Temporary files (%TEMP%/sift-work) purged from the host PC',
+      stoppedSafeEject: 'Local server stopped — no background process remaining',
+      stoppedCloseTab: 'You may now close this browser tab.',
+      shutdownError: 'Unable to stop the portable server.',
     },
     hero: {
       eyebrow: 'Multi-format file converter',

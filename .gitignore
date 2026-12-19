@@ -5,4 +5,7 @@ backend/data/*.db-wal
 backend/data/*.db-shm
 backend/uploads/
 backend/tmp/
+dist-portable/
+engines/
+portable.flag
 .DS_Store
