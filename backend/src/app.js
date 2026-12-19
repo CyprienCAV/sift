@@ -1,14 +1,41 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import multer from 'multer';
+import {
+  APP_VERSION,
+  DATA_DIR,
+  ENGINES_DIR,
+  FRONTEND_DIST_DIR,
+  IS_PORTABLE,
+  PORT,
+  TEMP_DIR,
+} from './config/env.js';
 import contactsRoutes from './routes/contacts.routes.js';
 import convertRoutes from './routes/convert.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import historyRoutes from './routes/history.routes.js';
 import presetsRoutes from './routes/presets.routes.js';
+import { createSystemRouter } from './routes/system.routes.js';
 
-export function createApp() {
+export function createApp(options = {}) {
   const app = express();
+
+  const isPortable = options.isPortable ?? IS_PORTABLE;
+  const frontendDistDir =
+    options.frontendDistDir !== undefined ? options.frontendDistDir : FRONTEND_DIST_DIR;
+
+  const getRuntimeInfo =
+    options.getRuntimeInfo ||
+    (() => ({
+      version: APP_VERSION,
+      mode: isPortable ? 'portable' : 'standard',
+      port: typeof options.getPort === 'function' ? options.getPort() : PORT,
+      dataDir: options.dataDir || DATA_DIR,
+      tempDir: options.tempDir || TEMP_DIR,
+      enginesDir: options.enginesDir || ENGINES_DIR,
+    }));
 
   app.use(
     cors({
@@ -24,9 +51,29 @@ export function createApp() {
   app.use('/api/contacts', contactsRoutes);
   app.use('/api/presets', presetsRoutes);
   app.use('/api/history', historyRoutes);
+  app.use(
+    '/api/system',
+    createSystemRouter({
+      getRuntimeInfo,
+      onShutdown: options.onShutdown,
+    }),
+  );
   app.use('/api', convertRoutes);
 
-  // Route 404
+  // Garantit une réponse JSON 404 pour toute route /api/* inconnue (même si le frontend statique est servi)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Route API introuvable.' });
+  });
+
+  // Mode tout-en-un (Portable USB) : sert directement le build React + fallback SPA
+  if (frontendDistDir && fs.existsSync(path.join(frontendDistDir, 'index.html'))) {
+    app.use(express.static(frontendDistDir));
+    app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
+      res.sendFile(path.join(frontendDistDir, 'index.html'));
+    });
+  }
+
+  // Route 404 par défaut (hors frontend statique)
   app.use((_req, res) => {
     res.status(404).json({ error: 'Route API introuvable.' });
   });
