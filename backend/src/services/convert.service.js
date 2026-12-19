@@ -10,6 +10,7 @@ import {
   OUTPUT_MIME_TYPES,
   getCategoryForInput,
   getCompatibleOutputs,
+  getRequiredEngineForFormat,
   isConversionSupported,
   normalizeExtension,
   resolveTargetFormat,
@@ -17,12 +18,16 @@ import {
 import { validateFileSignature } from '../utils/magicBytes.js';
 import { convertData } from './data.converter.js';
 import { convertDocument } from './document.converter.js';
+import { isEngineInstalled } from './engines.service.js';
 import { convertImageWithDetails } from './image.converter.js';
+import { convertMedia } from './media.converter.js';
 import { mergeToSinglePdf, optimizePdf } from './pdf.converter.js';
 
-export function createHttpError(status, message) {
+export function createHttpError(status, message, extra = {}) {
   const err = new Error(message);
   err.status = status;
+  if (extra.code) err.code = extra.code;
+  if (extra.engine) err.engine = extra.engine;
   return err;
 }
 
@@ -208,12 +213,34 @@ export async function convertUploadedFiles({
   const shouldStripMetadata = parseBooleanField(stripMetadata, true);
   const dateStr = formatCurrentDate();
 
-  // Vérifie l'extension, la compatibilité ET la signature binaire (Magic Bytes) de chaque fichier
+  let ffmpegAvailable = null;
+  const ensureFfmpegAvailable = async () => {
+    if (ffmpegAvailable === null) {
+      ffmpegAvailable = await isEngineInstalled('ffmpeg');
+    }
+    if (!ffmpegAvailable) {
+      throw createHttpError(
+        400,
+        'Le module FFmpeg est requis pour convertir les fichiers Audio et Vidéo. Installez-le en 1 clic depuis le gestionnaire de moteurs.',
+        { code: 'ENGINE_REQUIRED', engine: 'ffmpeg' },
+      );
+    }
+  };
+
+  if (getRequiredEngineForFormat(normalizedTarget) === 'ffmpeg') {
+    await ensureFfmpegAvailable();
+  }
+
+  // Vérifie l'extension, la disponibilité moteur, la compatibilité ET la signature binaire (Magic Bytes)
   const preparedFiles = [];
   for (const file of files) {
     const inputExt = normalizeExtension(path.extname(file.originalname));
     if (!inputExt) {
       throw createHttpError(400, `Le fichier "${file.originalname}" n'a pas d'extension reconnue.`);
+    }
+
+    if (getRequiredEngineForFormat(inputExt) === 'ffmpeg') {
+      await ensureFfmpegAvailable();
     }
 
     const category = getCategoryForInput(inputExt);
@@ -335,6 +362,13 @@ export async function convertUploadedFiles({
       buffer = await convertDocument(file.path, file.inputExt, target, file.originalname);
     } else if (file.category === 'data') {
       buffer = await convertData(file.path, file.inputExt, target);
+    } else if (file.category === 'audio' || file.category === 'video') {
+      buffer = await convertMedia(file.path, target, {
+        quality: parsedQuality,
+        maxWidth: parsedMaxWidth,
+        maxHeight: parsedMaxHeight,
+        stripMetadata: shouldStripMetadata,
+      });
     } else {
       throw createHttpError(400, `Catégorie non supportée : ${file.category}`);
     }
