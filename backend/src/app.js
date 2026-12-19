@@ -6,14 +6,15 @@ import multer from 'multer';
 import {
   APP_VERSION,
   DATA_DIR,
-  ENGINES_DIR,
   FRONTEND_DIST_DIR,
   IS_PORTABLE,
   PORT,
   TEMP_DIR,
+  getEnginesDir,
 } from './config/env.js';
 import contactsRoutes from './routes/contacts.routes.js';
 import convertRoutes from './routes/convert.routes.js';
+import enginesRoutes from './routes/engines.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import historyRoutes from './routes/history.routes.js';
 import presetsRoutes from './routes/presets.routes.js';
@@ -34,7 +35,7 @@ export function createApp(options = {}) {
       port: typeof options.getPort === 'function' ? options.getPort() : PORT,
       dataDir: options.dataDir || DATA_DIR,
       tempDir: options.tempDir || TEMP_DIR,
-      enginesDir: options.enginesDir || ENGINES_DIR,
+      enginesDir: options.enginesDir || getEnginesDir(),
     }));
 
   app.use(
@@ -51,6 +52,7 @@ export function createApp(options = {}) {
   app.use('/api/contacts', contactsRoutes);
   app.use('/api/presets', presetsRoutes);
   app.use('/api/history', historyRoutes);
+  app.use('/api/engines', enginesRoutes);
   app.use(
     '/api/system',
     createSystemRouter({
@@ -100,9 +102,17 @@ export function createApp(options = {}) {
       console.error('[Sift Backend Error]', err);
     }
 
-    return res.status(status).json({
+    const payload = {
       error: status >= 500 ? 'Erreur interne du serveur.' : err.message,
-    });
+    };
+    if (status < 500 && err?.code) {
+      payload.code = err.code;
+    }
+    if (status < 500 && err?.engine) {
+      payload.engine = err.engine;
+    }
+
+    return res.status(status).json(payload);
   });
 
   return app;
