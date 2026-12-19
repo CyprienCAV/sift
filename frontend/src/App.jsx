@@ -4,6 +4,7 @@ import { api } from './api/client.js';
 import ContactsSection from './components/ContactsSection.jsx';
 import ConverterSection from './components/ConverterSection.jsx';
 import DownloadsSection from './components/DownloadsSection.jsx';
+import EnginesModal from './components/EnginesModal.jsx';
 import Footer from './components/Footer.jsx';
 import HeroSection from './components/HeroSection.jsx';
 import HistorySection from './components/HistorySection.jsx';
@@ -16,6 +17,9 @@ export default function App() {
   const [apiOnline, setApiOnline] = useState(true);
   const [portableStopped, setPortableStopped] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [formatsRefreshKey, setFormatsRefreshKey] = useState(0);
+  const [enginesModalOpen, setEnginesModalOpen] = useState(false);
+  const [ffmpegInstalled, setFfmpegInstalled] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
 
@@ -47,6 +51,14 @@ export default function App() {
     setPortableStopped(true);
   }, []);
 
+  const handleEnginesChanged = useCallback((enginesList) => {
+    if (Array.isArray(enginesList)) {
+      const ffmpeg = enginesList.find((e) => e.id === 'ffmpeg');
+      setFfmpegInstalled(Boolean(ffmpeg?.installed));
+    }
+    setFormatsRefreshKey((prev) => prev + 1);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     api
@@ -56,6 +68,18 @@ export default function App() {
       })
       .catch(() => {
         if (!cancelled) setApiOnline(false);
+      });
+
+    api
+      .getEngines()
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) {
+          const ffmpeg = list.find((e) => e.id === 'ffmpeg');
+          setFfmpegInstalled(Boolean(ffmpeg?.installed));
+        }
+      })
+      .catch(() => {
+        // Ignore if backend is offline
       });
 
     return () => {
@@ -115,6 +139,8 @@ export default function App() {
     <div className="min-h-screen bg-white text-[#0F172A] dark:bg-[#0B1120] dark:text-slate-100">
       <Navbar
         apiOnline={apiOnline}
+        ffmpegInstalled={ffmpegInstalled}
+        onOpenEngines={() => setEnginesModalOpen(true)}
         onPortableShutdown={handlePortableShutdown}
         onNotify={notify}
       />
@@ -122,6 +148,8 @@ export default function App() {
         <HeroSection />
         <ConverterSection
           apiOnline={apiOnline}
+          formatsRefreshKey={formatsRefreshKey}
+          onOpenEngines={() => setEnginesModalOpen(true)}
           onRetryHealth={checkHealth}
           onNotify={notify}
           onConversionSuccess={handleConversionSuccess}
@@ -131,6 +159,12 @@ export default function App() {
         <ContactsSection onNotify={notify} />
       </main>
       <Footer />
+      <EnginesModal
+        isOpen={enginesModalOpen}
+        onClose={() => setEnginesModalOpen(false)}
+        onEnginesChanged={handleEnginesChanged}
+        onNotify={notify}
+      />
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );

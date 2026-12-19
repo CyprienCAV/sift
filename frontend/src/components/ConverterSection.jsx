@@ -3,13 +3,17 @@ import {
   Archive,
   ChevronDown,
   ChevronsLeftRight,
+  Cpu,
   Database,
   Download,
   FileImage,
   FileText,
+  Film,
   Layers,
   Loader2,
+  Lock,
   Minimize2,
+  Music,
   RefreshCw,
   Shield,
   SlidersHorizontal,
@@ -120,7 +124,9 @@ function localizeApiError(message, lang, t) {
 
 function FilePreviewThumb({ item, onCompare }) {
   const [imgError, setImgError] = useState(false);
-  const isUnsupported = !item.category;
+  const isLocked = Boolean(item.requiredEngine);
+  const isUnsupported = !item.category && !isLocked;
+  const effectiveCategory = item.category || item.lockedCategory;
 
   if (item.previewUrl && !imgError && BROWSER_PREVIEWABLE_IMAGES.has(item.ext)) {
     return (
@@ -145,13 +151,19 @@ function FilePreviewThumb({ item, onCompare }) {
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
         isUnsupported
           ? 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-400'
-          : 'bg-white text-slate-600 ring-1 ring-slate-200/80 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
+          : isLocked
+            ? 'bg-[#2563EB]/10 text-[#2563EB] ring-1 ring-[#2563EB]/25 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-500/30'
+            : 'bg-white text-slate-600 ring-1 ring-slate-200/80 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
       }`}
     >
-      {item.category === 'image' ? (
+      {effectiveCategory === 'image' ? (
         <FileImage className="h-4 w-4" />
-      ) : item.category === 'data' ? (
+      ) : effectiveCategory === 'data' ? (
         <Database className="h-4 w-4" />
+      ) : effectiveCategory === 'audio' ? (
+        <Music className="h-4 w-4" />
+      ) : effectiveCategory === 'video' ? (
+        <Film className="h-4 w-4" />
       ) : (
         <FileText className="h-4 w-4" />
       )}
@@ -161,6 +173,8 @@ function FilePreviewThumb({ item, onCompare }) {
 
 export default function ConverterSection({
   apiOnline,
+  formatsRefreshKey = 0,
+  onOpenEngines,
   onRetryHealth,
   onNotify,
   onConversionSuccess,
@@ -255,16 +269,48 @@ export default function ConverterSection({
     };
   }, []);
 
+  // Rafraîchit dynamiquement GET /api/formats dès qu'un moteur est installé/désinstallé
+  useEffect(() => {
+    if (formatsRefreshKey === 0) return undefined;
+    let cancelled = false;
+
+    api
+      .getFormats()
+      .then((fetchedFormats) => {
+        if (!cancelled && fetchedFormats?.categories && fetchedFormats?.conversions) {
+          setFormatsData(fetchedFormats);
+        }
+      })
+      .catch(() => {
+        // Ignore si temporairement hors ligne
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [formatsRefreshKey]);
+
   const allOutputFormats = useMemo(() => {
     const categories = Object.values(formatsData.categories || {});
     return Array.from(new Set(categories.flatMap((cat) => cat.outputs || [])));
   }, [formatsData]);
 
-  const allAcceptedInputs = useMemo(() => {
-    return Object.keys(formatsData.conversions || {})
-      .map((ext) => `.${ext}`)
-      .join(',');
+  const lockedFfmpegInputs = useMemo(() => {
+    const req = formatsData.requiredEngines?.ffmpeg;
+    if (!req || req.installed) return [];
+    return Array.isArray(req.inputs) ? req.inputs : [];
   }, [formatsData]);
+
+  const lockedCategoriesList = useMemo(
+    () => Object.values(formatsData.lockedFormats || {}),
+    [formatsData],
+  );
+
+  const allAcceptedInputs = useMemo(() => {
+    const activeExts = Object.keys(formatsData.conversions || {});
+    const allExts = Array.from(new Set([...activeExts, ...lockedFfmpegInputs]));
+    return allExts.map((ext) => `.${ext}`).join(',');
+  }, [formatsData, lockedFfmpegInputs]);
 
   const sameFormatInputs = useMemo(
     () =>
@@ -289,11 +335,22 @@ export default function ConverterSection({
     [formatsData],
   );
 
+  const getLockedCategoryForExt = useCallback(
+    (ext) => {
+      for (const cat of Object.values(formatsData.lockedFormats || {})) {
+        if (cat.inputs?.includes(ext)) return cat.id;
+      }
+      return null;
+    },
+    [formatsData],
+  );
+
   // Analyse intelligente des fichiers déposés
   const analysis = useMemo(() => {
     if (files.length === 0) {
       return {
         enrichedFiles: [],
+        lockedEngineFiles: [],
         unsupportedFiles: [],
         categories: [],
         compatibleOutputs: [],
@@ -307,24 +364,31 @@ export default function ConverterSection({
     const enrichedFiles = files.map((item) => {
       const ext = getFileExtension(item.file.name);
       const category = getCategoryForExt(ext);
+      const lockedCategory = !category ? getLockedCategoryForExt(ext) : null;
+      const requiredEngine =
+        !category && (lockedCategory || lockedFfmpegInputs.includes(ext)) ? 'ffmpeg' : null;
       const outputs = formatsData.conversions?.[ext] ?? [];
       return {
         ...item,
         ext,
         category,
+        lockedCategory,
+        requiredEngine,
         outputs,
       };
     });
 
-    const unsupportedFiles = enrichedFiles.filter((f) => !f.category);
+    const lockedEngineFiles = enrichedFiles.filter((f) => Boolean(f.requiredEngine));
+    const unsupportedFiles = enrichedFiles.filter((f) => !f.category && !f.requiredEngine);
     const categories = Array.from(
       new Set(enrichedFiles.map((f) => f.category).filter(Boolean)),
     );
     const imageFiles = enrichedFiles.filter((f) => f.category === 'image');
 
-    if (unsupportedFiles.length > 0) {
+    if (unsupportedFiles.length > 0 || lockedEngineFiles.length > 0) {
       return {
         enrichedFiles,
+        lockedEngineFiles,
         unsupportedFiles,
         categories,
         compatibleOutputs: [],
@@ -347,6 +411,7 @@ export default function ConverterSection({
 
     return {
       enrichedFiles,
+      lockedEngineFiles,
       unsupportedFiles,
       categories,
       compatibleOutputs: intersection,
@@ -355,7 +420,15 @@ export default function ConverterSection({
       hasConflict,
       imageFiles,
     };
-  }, [files, formatsData, getCategoryForExt, sameFormatInputs, pdfMergeInputs]);
+  }, [
+    files,
+    formatsData,
+    getCategoryForExt,
+    getLockedCategoryForExt,
+    lockedFfmpegInputs,
+    sameFormatInputs,
+    pdfMergeInputs,
+  ]);
 
   // Format cible effectif dérivé automatiquement selon les fichiers déposés
   const activeTargetFormat = useMemo(() => {
@@ -544,6 +617,7 @@ export default function ConverterSection({
     if (
       files.length === 0 ||
       !activeTargetFormat ||
+      analysis.lockedEngineFiles.length > 0 ||
       analysis.unsupportedFiles.length > 0 ||
       analysis.hasConflict
     ) {
@@ -580,6 +654,9 @@ export default function ConverterSection({
         message: t('converter.successDownload', { filename }),
       });
     } catch (err) {
+      if (err?.code === 'ENGINE_REQUIRED' && err?.engine === 'ffmpeg') {
+        onOpenEngines?.();
+      }
       const friendlyMsg = localizeApiError(err.message, lang, t);
       setConvertError(friendlyMsg);
       onNotify?.({
@@ -600,6 +677,7 @@ export default function ConverterSection({
   const canConvert =
     files.length > 0 &&
     Boolean(activeTargetFormat) &&
+    analysis.lockedEngineFiles.length === 0 &&
     analysis.unsupportedFiles.length === 0 &&
     !analysis.hasConflict &&
     !converting;
@@ -751,7 +829,8 @@ export default function ConverterSection({
 
                 <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/90 bg-slate-50/40 dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-950/40">
                   {analysis.enrichedFiles.map((item) => {
-                    const isUnsupported = !item.category;
+                    const isLocked = Boolean(item.requiredEngine);
+                    const isUnsupported = !item.category && !isLocked;
                     return (
                       <li
                         key={item.id}
@@ -771,12 +850,15 @@ export default function ConverterSection({
 
                         <div className="flex shrink-0 items-center gap-2">
                           <span
-                            className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
                               isUnsupported
                                 ? 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300'
-                                : 'bg-slate-200/70 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                : isLocked
+                                  ? 'bg-[#2563EB]/10 text-[#2563EB] dark:bg-blue-500/20 dark:text-blue-300'
+                                  : 'bg-slate-200/70 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                             }`}
                           >
+                            {isLocked && <Lock className="h-2.5 w-2.5" />}
                             .{item.ext || '?'}
                           </span>
                           <button
@@ -792,6 +874,40 @@ export default function ConverterSection({
                     );
                   })}
                 </ul>
+              </div>
+            )}
+
+            {/* Encart bienveillant : FFmpeg requis pour les fichiers Audio / Vidéo déposés */}
+            {analysis.lockedEngineFiles.length > 0 && (
+              <div
+                id="converter-engine-required-banner"
+                role="status"
+                className="flex flex-col gap-3 rounded-xl border border-[#2563EB]/25 bg-[#2563EB]/[0.05] p-4 sm:flex-row sm:items-center sm:justify-between dark:border-blue-500/30 dark:bg-blue-500/10"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2563EB]/12 text-[#2563EB] dark:bg-blue-500/20 dark:text-blue-300">
+                    <Cpu className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                      {t('converter.engineRequiredTitle')}
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      {t('converter.engineRequiredDesc', {
+                        list: analysis.lockedEngineFiles.map((f) => f.file.name).join(', '),
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  id="converter-install-ffmpeg-btn"
+                  type="button"
+                  onClick={onOpenEngines}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40"
+                >
+                  <Cpu className="h-3.5 w-3.5" />
+                  <span>{t('converter.engineInstallCta')}</span>
+                </button>
               </div>
             )}
 
@@ -856,59 +972,91 @@ export default function ConverterSection({
             )}
 
             {/* Sélecteur intelligent du format de sortie + option "Compresser sans convertir" */}
-            <div>
-              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {t('converter.targetFormatLabel')}
-                </label>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {files.length === 0
-                    ? t('converter.targetFormatHintEmpty')
-                    : analysis.compatibleOutputs.length > 0 || analysis.canUseSameFormat
-                      ? t('converter.targetFormatHintFiltered', {
-                          category: analysis.categories
-                            .map((cat) => t(`converter.categories.${cat}`))
-                            .join(' & '),
-                          count:
-                            analysis.compatibleOutputs.length +
-                            (analysis.canUseSameFormat ? 1 : 0),
-                        })
-                      : ''}
-                </span>
-              </div>
+            {(files.length === 0 ||
+              analysis.compatibleOutputs.length > 0 ||
+              analysis.canUseSameFormat) && (
+              <div>
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {t('converter.targetFormatLabel')}
+                  </label>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {files.length === 0
+                      ? t('converter.targetFormatHintEmpty')
+                      : analysis.compatibleOutputs.length > 0 || analysis.canUseSameFormat
+                        ? t('converter.targetFormatHintFiltered', {
+                            category: analysis.categories
+                              .map((cat) => t(`converter.categories.${cat}`))
+                              .join(' & '),
+                            count:
+                              analysis.compatibleOutputs.length +
+                              (analysis.canUseSameFormat ? 1 : 0),
+                          })
+                        : ''}
+                  </span>
+                </div>
 
-              {files.length === 0 ? (
-                <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-950/40">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {Object.values(formatsData.categories || {}).map((cat) => (
-                      <div key={cat.id}>
-                        <p className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          {t(`converter.categories.${cat.id}`)}
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {cat.outputs.map((fmt) => (
-                            <button
-                              key={`${cat.id}-${fmt}`}
-                              type="button"
-                              onClick={() => {
-                                setTargetFormat(fmt);
-                                setActivePresetId(null);
-                              }}
-                              className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold uppercase transition-colors ${
-                                activeTargetFormat === fmt
-                                  ? 'bg-[#2563EB] text-white'
-                                  : 'bg-white text-slate-600 ring-1 ring-slate-200/90 hover:text-[#0F172A] dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
-                              }`}
+                {files.length === 0 ? (
+                  <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 dark:border-slate-800 dark:bg-slate-950/40">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {Object.values(formatsData.categories || {}).map((cat) => (
+                        <div key={cat.id}>
+                          <p className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            {t(`converter.categories.${cat.id}`)}
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {cat.outputs.map((fmt) => (
+                              <button
+                                key={`${cat.id}-${fmt}`}
+                                type="button"
+                                onClick={() => {
+                                  setTargetFormat(fmt);
+                                  setActivePresetId(null);
+                                }}
+                                className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold uppercase transition-colors ${
+                                  activeTargetFormat === fmt
+                                    ? 'bg-[#2563EB] text-white'
+                                    : 'bg-white text-slate-600 ring-1 ring-slate-200/90 hover:text-[#0F172A] dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'
+                                }`}
+                              >
+                                .{fmt}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Ruban discret des formats Audio/Vidéo déblocables via FFmpeg */}
+                    {lockedCategoriesList.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            <Lock className="h-3 w-3" />
+                            <span>{t('converter.lockedRibbonLabel')}</span>
+                          </span>
+                          {['mp4', 'webm', 'mov', 'gif', 'mp3', 'wav', 'ogg', 'flac'].map((fmt) => (
+                            <span
+                              key={fmt}
+                              className="rounded-md border border-slate-200/80 bg-white/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-slate-400 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-500"
                             >
                               .{fmt}
-                            </button>
+                            </span>
                           ))}
                         </div>
+                        <button
+                          id="converter-unlock-ffmpeg-link"
+                          type="button"
+                          onClick={onOpenEngines}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] transition-colors hover:text-[#1D4ED8] dark:text-blue-400 dark:hover:text-blue-300"
+                        >
+                          <Cpu className="h-3.5 w-3.5" />
+                          <span>{t('converter.lockedRibbonAction')}</span>
+                        </button>
                       </div>
-                    ))}
+                    )}
                   </div>
-                </div>
-              ) : (
+                ) : (
                 <div className="flex flex-wrap gap-2">
                   {analysis.canUseSameFormat && (
                     <button
@@ -953,6 +1101,7 @@ export default function ConverterSection({
                 </div>
               )}
             </div>
+            )}
 
             {/* Options de conversion : Qualité, Archive ZIP, Fusion PDF conditionnelle */}
             <div className="space-y-4 border-t border-slate-100 pt-5 dark:border-slate-800">

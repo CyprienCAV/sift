@@ -45,30 +45,68 @@ export const FALLBACK_FORMATS = {
     pdfMergeInputs: ['pdf', 'png', 'jpg', 'jpeg', 'bmp', 'tiff'],
     renameVariables: ['{name}', '{date}', '{index}'],
     imageOptions: ['quality', 'maxWidth', 'maxHeight', 'stripMetadata'],
+    mediaOptions: ['quality', 'maxWidth', 'maxHeight', 'stripMetadata'],
+  },
+  lockedFormats: {
+    audio: {
+      id: 'audio',
+      label: 'Audio',
+      inputs: ['mp3', 'wav', 'ogg', 'flac', 'm4a'],
+      outputs: ['mp3', 'wav', 'ogg', 'flac', 'm4a'],
+      requiredEngine: 'ffmpeg',
+    },
+    video: {
+      id: 'video',
+      label: 'Vidéo',
+      inputs: ['mp4', 'webm', 'mov', 'mkv', 'avi'],
+      outputs: ['mp4', 'webm', 'mov', 'gif', 'mp3', 'wav', 'ogg'],
+      requiredEngine: 'ffmpeg',
+    },
+  },
+  requiredEngines: {
+    ffmpeg: {
+      installed: false,
+      categories: ['audio', 'video'],
+      inputs: ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'mp4', 'webm', 'mov', 'mkv', 'avi'],
+      outputs: ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'mp4', 'webm', 'mov', 'gif'],
+    },
   },
 };
 
-async function parseErrorResponse(res) {
+async function createApiError(res) {
+  let message = `Erreur HTTP ${res.status}`;
+  let code = null;
+  let engine = null;
+
   try {
     const data = await res.json();
-    if (data?.error) return data.error;
+    if (data?.error) message = data.error;
+    if (data?.code) code = data.code;
+    if (data?.engine) engine = data.engine;
   } catch {
     // Ignore non-JSON bodies
   }
-  return `Erreur HTTP ${res.status}`;
+
+  const err = new Error(message);
+  err.status = res.status;
+  if (code) err.code = code;
+  if (engine) err.engine = engine;
+  return err;
 }
 
 async function requestJson(path, options = {}) {
+  const headers = {
+    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.headers || {}),
+  };
+
   const res = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
     ...options,
+    headers,
   });
 
   if (!res.ok) {
-    throw new Error(await parseErrorResponse(res));
+    throw await createApiError(res);
   }
 
   return res.json();
@@ -103,7 +141,18 @@ export const api = {
       method: 'POST',
     }),
 
-  // Formats supportés, matrice de compatibilité et capacités v1.5
+  // Moteurs modulaires (/engines)
+  getEngines: () => requestJson('/api/engines'),
+  installEngine: (id) =>
+    requestJson(`/api/engines/${encodeURIComponent(id)}/install`, {
+      method: 'POST',
+    }),
+  uninstallEngine: (id) =>
+    requestJson(`/api/engines/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Formats supportés, matrice de compatibilité et capacités dynamiques v2.0
   getFormats: () => requestJson('/api/formats'),
 
   // Conversion multi-fichiers v1.5 (renvoie { blob, filename })
@@ -144,7 +193,7 @@ export const api = {
     });
 
     if (!res.ok) {
-      throw new Error(await parseErrorResponse(res));
+      throw await createApiError(res);
     }
 
     const blob = await res.blob();
@@ -198,7 +247,7 @@ export const api = {
     });
 
     if (!res.ok) {
-      throw new Error(await parseErrorResponse(res));
+      throw await createApiError(res);
     }
 
     return res.json();
