@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ExternalLink, Globe, Monitor, Usb } from 'lucide-react';
+import { ArrowRight, Check, Download, ExternalLink, Globe, Monitor, Usb } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext.jsx';
 
 const EDITION_ICONS = {
@@ -10,6 +10,8 @@ const EDITION_ICONS = {
 const BADGE_STYLES = {
   active:
     'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
+  available:
+    'border-blue-200 bg-blue-50 text-[#2563EB] dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300',
   version:
     'border-blue-200 bg-blue-50 text-[#2563EB] dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300',
   roadmap:
@@ -41,23 +43,26 @@ export default function DownloadsSection() {
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
           {editions.map((edition) => {
             const Icon = EDITION_ICONS[edition.id] || Globe;
-            const isPrimary = edition.id === 'web';
+            const isHighlighted = edition.id === 'portable';
+            const isAvailableAction = edition.id === 'web' || edition.id === 'portable';
 
             return (
               <article
                 key={edition.id}
                 id={`edition-card-${edition.id}`}
                 className={`flex flex-col justify-between rounded-2xl border p-6 transition-all duration-200 hover:-translate-y-0.5 ${
-                  isPrimary
-                    ? 'border-[#2563EB]/30 bg-white shadow-[0_12px_36px_rgba(37,99,235,0.08)] dark:border-blue-500/35 dark:bg-slate-900/90 dark:shadow-[0_12px_36px_rgba(0,0,0,0.35)]'
-                    : 'border-slate-200/90 bg-slate-50/50 hover:border-slate-300 hover:bg-white hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900/55 dark:hover:border-slate-700 dark:hover:bg-slate-900'
+                  isHighlighted
+                    ? 'border-[#2563EB]/35 bg-white shadow-[0_12px_36px_rgba(37,99,235,0.1)] dark:border-blue-500/40 dark:bg-slate-900/95 dark:shadow-[0_12px_36px_rgba(0,0,0,0.4)]'
+                    : edition.id === 'web'
+                      ? 'border-slate-200/95 bg-white shadow-[0_6px_22px_rgba(15,23,42,0.04)] hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/80 dark:hover:border-slate-700'
+                      : 'border-slate-200/90 bg-slate-50/50 hover:border-slate-300 hover:bg-white hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900/55 dark:hover:border-slate-700 dark:hover:bg-slate-900'
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div
                       className={`flex h-11 w-11 items-center justify-center rounded-xl ${
-                        isPrimary
+                        isAvailableAction
                           ? 'bg-[#2563EB] text-white shadow-xs'
                           : 'bg-white text-[#0F172A] ring-1 ring-slate-200/90 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700'
                       }`}
@@ -96,25 +101,42 @@ export default function DownloadsSection() {
                   </ul>
                 </div>
 
-                <div className="mt-7">
+                <div className="mt-7 space-y-2.5">
                   <a
                     id={`edition-cta-${edition.id}`}
                     href={edition.href}
                     target={edition.external ? '_blank' : undefined}
                     rel={edition.external ? 'noopener noreferrer' : undefined}
                     className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
-                      isPrimary
+                      isHighlighted
                         ? 'bg-[#2563EB] text-white shadow-xs hover:bg-[#1D4ED8]'
-                        : 'border border-slate-200 bg-white text-[#0F172A] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800'
+                        : edition.id === 'web'
+                          ? 'bg-[#0F172A] text-white shadow-xs hover:bg-slate-800 dark:bg-slate-100 dark:text-[#0F172A] dark:hover:bg-white'
+                          : 'border border-slate-200 bg-white text-[#0F172A] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
+                    {edition.isDirectDownload && <Download className="h-4 w-4 shrink-0" />}
                     <span>{edition.cta}</span>
-                    {edition.external ? (
-                      <ExternalLink className="h-4 w-4 opacity-75" />
-                    ) : (
-                      <ArrowRight className="h-4 w-4" />
-                    )}
+                    {!edition.isDirectDownload &&
+                      (edition.external ? (
+                        <ExternalLink className="h-4 w-4 opacity-75" />
+                      ) : (
+                        <ArrowRight className="h-4 w-4" />
+                      ))}
                   </a>
+
+                  {edition.secondaryHref && edition.secondaryCta && (
+                    <a
+                      id={`edition-secondary-${edition.id}`}
+                      href={edition.secondaryHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-1 text-xs font-medium text-slate-500 transition-colors hover:text-[#2563EB] dark:text-slate-400 dark:hover:text-blue-400"
+                    >
+                      <span>{edition.secondaryCta}</span>
+                      <ExternalLink className="h-3 w-3 opacity-75" />
+                    </a>
+                  )}
                 </div>
               </article>
             );

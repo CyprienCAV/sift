@@ -89,20 +89,28 @@ function buildReadmeUsbTxt() {
     '  SIFT PORTABLE v2.0 — Edition Cle USB (100 % hors-ligne)',
     '============================================================',
     '',
-    'DEMARRAGE RAPIDE (Windows) :',
-    '  1. Copiez tout le dossier "Sift-Portable" sur votre cle USB.',
-    '  2. Double-cliquez sur "Lancer-Sift.bat".',
+    'DEMARRAGE RAPIDE (Windows — zero installation) :',
+    '  1. Decompressez et copiez tout le dossier "Sift-Portable" sur votre cle USB.',
+    '  2. Double-cliquez sur "Lancer-Sift.bat" (embarque runtime\\node.exe).',
     '  3. Votre navigateur s\'ouvre automatiquement sur Sift.',
     '     (Si le port 3001 est deja occupe, Sift choisit automatiquement',
     '      un port libre entre 3001 et 3020.)',
     '',
+    'MOTEURS MODULAIRES (/engines) — AUDIO & VIDEO (FFmpeg) :',
+    '  - Par defaut, Sift Portable reste ultra-leger pour les images,',
+    '    documents, PDF et donnees (JSON, CSV, YAML, XML, XLSX).',
+    '  - Pour debloquer l\'Audio et la Video (MP4, WebM, MOV, MKV, AVI,',
+    '    GIF anime, MP3, WAV, OGG, FLAC, M4A), cliquez sur le bouton',
+    '    "Moteurs" dans la barre de navigation puis "Installer FFmpeg (1 clic)".',
+    '  - Le binaire statique FFmpeg est stocke localement dans : engines\\ffmpeg\\',
+    '    et peut etre desinstalle a tout moment pour liberer de l\'espace sur la cle.',
+    '',
     'STOCKAGE & RESPECT DE VOTRE CLE USB :',
     '  - Vos presets, fiches contact et historique sont sauvegardes',
-    '    sur la cle USB dans le dossier : data\\app.db',
+    '    sur la cle USB dans : data\\app.db',
     '  - Les fichiers temporaires de conversion sont ecrits dans le',
     '    dossier temporaire du PC hote (%TEMP%\\sift-work) afin de',
     '    preserver la memoire flash de la cle et accelerer les conversions.',
-    '  - Le dossier "engines\\" est reserve aux moteurs modulaires.',
     '',
     'EJECTION SECURISEE :',
     '  - Avant de retirer votre cle USB, cliquez sur le bouton',
@@ -153,39 +161,91 @@ async function downloadFile(url, destinationPath) {
 }
 
 async function extractNodeExeFromZip(zipPath, version, destNodeExePath) {
-  const extractTempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'sift-node-extract-'));
-  try {
-    const innerEntry = `node-${version}-win-x64/node.exe`;
-    await fsp.mkdir(path.dirname(destNodeExePath), { recursive: true });
+  const innerEntry = `node-${version}-win-x64/node.exe`;
+  await fsp.mkdir(path.dirname(destNodeExePath), { recursive: true });
 
-    if (IS_WIN) {
-      await runCommand('powershell.exe', [
-        '-NoProfile',
-        '-Command',
-        `Expand-Archive -Path "${zipPath}" -DestinationPath "${extractTempDir}" -Force`,
-      ]);
-      await fsp.copyFile(path.join(extractTempDir, innerEntry), destNodeExePath);
-    } else {
-      try {
-        await runCommand('unzip', ['-o', '-j', zipPath, innerEntry, '-d', path.dirname(destNodeExePath)]);
-      } catch {
-        // Fallback Python standard library si unzip n'est pas installé
-        await runCommand('python3', [
-          '-c',
-          `import zipfile, shutil; z = zipfile.ZipFile(${JSON.stringify(zipPath)}); shutil.copyfileobj(z.open(${JSON.stringify(innerEntry)}), open(${JSON.stringify(destNodeExePath)}, 'wb'))`,
-        ]);
+  if (IS_WIN) {
+    // Extraction ciblée via .NET ZipFile : extrait UNIQUEMENT node.exe sans décompresser toute l'archive
+    const psScript = [
+      'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+      '$zip = [System.IO.Compression.ZipFile]::OpenRead($env:SIFT_ZIP_SRC)',
+      'try {',
+      '  $entry = $zip.GetEntry($env:SIFT_ZIP_ENTRY)',
+      '  if (-not $entry) {',
+      '    $entry = $zip.Entries | Where-Object { $_.Name -ieq "node.exe" } | Select-Object -First 1',
+      '  }',
+      '  if (-not $entry) { throw "node.exe introuvable dans l archive officielle Node.js." }',
+      '  [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $env:SIFT_DEST_EXE, $true)',
+      '} finally {',
+      '  $zip.Dispose()',
+      '}',
+    ].join('; ');
+
+    await runCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+      env: {
+        ...process.env,
+        SIFT_ZIP_SRC: zipPath,
+        SIFT_ZIP_ENTRY: innerEntry,
+        SIFT_DEST_EXE: destNodeExePath,
+      },
+    });
+  } else {
+    try {
+      await runCommand('unzip', ['-o', '-j', zipPath, innerEntry, '-d', path.dirname(destNodeExePath)]);
+    } catch {
+      // Fallback Python standard library si unzip n'est pas installé
+      const pyScript = [
+        'import os, zipfile, shutil',
+        'with zipfile.ZipFile(os.environ["SIFT_ZIP_SRC"]) as z:',
+        '    with z.open(os.environ["SIFT_ZIP_ENTRY"]) as src, open(os.environ["SIFT_DEST_EXE"], "wb") as dst:',
+        '        shutil.copyfileobj(src, dst)',
+      ].join('\n');
+
+      await runCommand('python3', ['-c', pyScript], {
+        env: {
+          ...process.env,
+          SIFT_ZIP_SRC: zipPath,
+          SIFT_ZIP_ENTRY: innerEntry,
+          SIFT_DEST_EXE: destNodeExePath,
+        },
+      });
+    }
+  }
+
+  const stat = await fsp.stat(destNodeExePath);
+  if (!stat.isFile() || stat.size === 0) {
+    throw new Error("L'extraction de node.exe a produit un fichier vide ou invalide.");
+  }
+}
+
+async function ensureNoResidualFiles(portableDir) {
+  const dirsToClean = [
+    path.join(portableDir, 'data'),
+    path.join(portableDir, 'backend', 'data'),
+    path.join(portableDir, 'backend', 'uploads'),
+    path.join(portableDir, 'backend', 'tmp'),
+  ];
+
+  for (const dir of dirsToClean) {
+    if (!fs.existsSync(dir)) continue;
+    const entries = await fsp.readdir(dir);
+    for (const entry of entries) {
+      if (/\.(db|db-wal|db-shm)$/i.test(entry) || dir.endsWith('uploads') || dir.endsWith('tmp')) {
+        await fsp.rm(path.join(dir, entry), { recursive: true, force: true });
       }
     }
-  } finally {
-    await fsp.rm(extractTempDir, { recursive: true, force: true });
   }
 }
 
 async function createPortableZipArchive(sourceDir, zipOutputPath) {
   console.log(`-> Création de l'archive finale ${path.relative(REPO_ROOT, zipOutputPath)}...`);
-  const archiverPath = path.join(BACKEND_SRC_DIR, 'node_modules', 'archiver', 'index.js');
+  const archiverCandidates = [
+    path.join(sourceDir, 'backend', 'node_modules', 'archiver', 'index.js'),
+    path.join(BACKEND_SRC_DIR, 'node_modules', 'archiver', 'index.js'),
+  ];
+  const archiverPath = archiverCandidates.find((candidate) => fs.existsSync(candidate));
 
-  if (fs.existsSync(archiverPath)) {
+  if (archiverPath) {
     const { ZipArchive } = await import(pathToFileURL(archiverPath).href);
     await new Promise((resolve, reject) => {
       const output = fs.createWriteStream(zipOutputPath);
@@ -203,11 +263,22 @@ async function createPortableZipArchive(sourceDir, zipOutputPath) {
   }
 
   if (IS_WIN) {
-    await runCommand('powershell.exe', [
-      '-NoProfile',
-      '-Command',
-      `Compress-Archive -Path "${sourceDir}" -DestinationPath "${zipOutputPath}" -Force`,
-    ]);
+    await runCommand(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Compress-Archive -Path $env:SIFT_SRC_DIR -DestinationPath $env:SIFT_ZIP_OUT -Force',
+      ],
+      {
+        env: {
+          ...process.env,
+          SIFT_SRC_DIR: sourceDir,
+          SIFT_ZIP_OUT: zipOutputPath,
+        },
+      },
+    );
     return;
   }
 
@@ -278,6 +349,9 @@ async function main() {
     'utf8',
   );
 
+  // Garantit qu'aucun fichier résiduel de test (.db, uploads, tmp) ne se glisse dans le pack USB
+  await ensureNoResidualFiles(PORTABLE_DIR);
+
   // 5. Option --with-node : embarque Node.js 24 Windows x64 + génère Sift-Portable-win64.zip
   if (WITH_NODE) {
     console.log('\n[4/4] Mode --with-node : intégration de Node.js 24 win-x64 & packaging ZIP...');
@@ -296,7 +370,9 @@ async function main() {
     }
 
     await createPortableZipArchive(PORTABLE_DIR, FINAL_ZIP_PATH);
-    console.log(`\nArchive prête : ${FINAL_ZIP_PATH}`);
+    const zipStat = await fsp.stat(FINAL_ZIP_PATH);
+    const sizeMb = (zipStat.size / (1024 * 1024)).toFixed(1);
+    console.log(`\nArchive prête : ${FINAL_ZIP_PATH} (${sizeMb} Mo)`);
   } else {
     console.log('\n[4/4] Mode standard (sans --with-node) : runtime embarqué ignoré.');
   }

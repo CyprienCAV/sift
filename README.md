@@ -8,30 +8,36 @@
   <a href="https://github.com/CyprienCAV/sift/actions/workflows/ci.yml">
     <img src="https://github.com/CyprienCAV/sift/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
+  <a href="https://github.com/CyprienCAV/sift/actions/workflows/release-portable.yml">
+    <img src="https://github.com/CyprienCAV/sift/actions/workflows/release-portable.yml/badge.svg" alt="Release Sift Portable (Windows x64)" />
+  </a>
 </p>
 
 <p align="center">
-  <strong>Simple, léger, local et persistant.</strong><br />
-  Convertissez, compressez, comparez et regroupez vos fichiers par lots, tout en suivant vos presets, votre historique SQLite et vos fiches de contact.
+  <strong>Simple, léger, local, portable sur clé USB et persistant.</strong><br />
+  Convertissez, compressez, comparez et regroupez vos fichiers par lots (images, documents, PDF, données structurées, Audio & Vidéo), tout en suivant vos presets, votre historique SQLite et vos fiches de contact.
 </p>
 
 ---
 
 ## 1. Identité & Présentation du projet
 
-**Sift (v1.5 — Web Max)** est une application web moderne permettant de convertir et d'optimiser un ou plusieurs fichiers simultanément (images, documents texte/bureautique, PDF et données structurées) avec un **filtrage intelligent des extensions** : seuls les formats de sortie compatibles avec les fichiers déposés sont proposés.
+**Sift (v2.0 — Web & Portable Clé USB)** est une application moderne permettant de convertir et d'optimiser un ou plusieurs fichiers simultanément (images, documents texte/bureautique, PDF, données structurées et médias Audio/Vidéo) avec un **filtrage intelligent des extensions** : seuls les formats de sortie compatibles avec les fichiers déposés sont proposés.
 
-### Fonctionnalités principales (v1.5)
+### Fonctionnalités principales (v2.0)
 
 - **Convertisseur multi-fichiers & formats enrichis** :
   - **Images** : `PNG`, `JPG`, `JPEG`, `BMP`, `TIFF` entre eux, génération d'icônes Windows/favicon **`.ICO`** en JavaScript pur, export **`PDF`** et mode **« Compresser sans convertir »** (`targetFormat: "same"`).
   - **Documents & PDF** : `TXT`, `MD`, `HTML`, `DOCX` → `TXT`, `HTML`, `PDF`, ainsi que la **prise en charge du `.PDF` en entrée** (compression/optimisation légère `useObjectStreams` et **fusion multi-PDF ou images + PDF** en un seul fichier).
   - **Données structurées** : conversion bidirectionnelle **`JSON` ↔ `CSV` ↔ `YAML` ↔ `XML` ↔ Excel `.XLSX`**.
+  - **Audio & Vidéo modulaires (FFmpeg)** : conversion **Audio** (`MP3`, `WAV`, `OGG`, `FLAC`, `M4A`) et **Vidéo** (`MP4`, `WEBM`, `MOV`, `MKV`, `AVI` → `MP4`, `WEBM`, `MOV`, **`GIF` animé avec palette adaptative**, ou extraction audio `MP3`/`WAV`/`OGG`), plus compression `"same"` (débit audio / CRF vidéo), redimensionnement pair proportionnel et purge des métadonnées.
+- **Édition Sift Portable — Clé USB (Windows x64)** : package autonome `Sift-Portable-win64.zip` embarquant son propre `runtime/node.exe`, serveur tout-en-un, port dynamique (`3001–3020`), déport temporaire dans `%TEMP%\sift-work`, base SQLite sur la clé (`data\app.db`) et **éjection sécurisée en 1 clic** (`Quitter (USB)`).
+- **Gestionnaire de moteurs modulaires (`/engines`)** : téléchargement et installation de **FFmpeg en 1 clic** avec suivi de progression en direct, détection automatique du binaire portable ou système (`PATH`), déblocage instantané des formats sans redémarrage, et désinstallation en 1 clic pour libérer de l'espace sur la clé USB.
 - **Miniatures & Comparateur visuel Avant / Après** : aperçu immédiat des images déposées et split-view interactif en temps réel (`POST /api/preview-compress`) affichant le poids avant/après, le gain exact en Ko/Mo et en `%`, ainsi que les dimensions finales.
-- **Options avancées & sécurité** : redimensionnement proportionnel (`maxWidth` / `maxHeight`), **purge automatique des métadonnées EXIF / GPS** (`stripMetadata`), **renommage par lot** (`{name}`, `{date}`, `{index}`) avec aperçu en direct, et **vérification par Magic Bytes** (rejet `400` des fichiers mal renommés ou corrompus).
+- **Options avancées & sécurité** : redimensionnement proportionnel (`maxWidth` / `maxHeight`), **purge automatique des métadonnées EXIF / GPS / Tags** (`stripMetadata`), **renommage par lot** (`{name}`, `{date}`, `{index}`) avec aperçu en direct, et **vérification par Magic Bytes** (images, Office, PDF, Audio & Vidéo — rejet `400` des fichiers mal renommés ou corrompus).
 - **Historique & Statistiques SQLite** : enregistrement automatique de chaque conversion, 3 cartes KPI (*Total conversions*, *Fichiers traités*, *Espace total économisé*), suppression unitaire et vidage complet.
 - **Presets sauvegardés & Fiches Contact (CRUD complet)** : création, lecture, modification et suppression de profils de conversion (y compris le mode `"same"`) et de fiches de contact/demandes d'extensions (`nouveau`, `en_cours`, `traite`) persistés en SQLite.
-- **Interface moderne & DevOps prêt pour la production** : Mode Clair / Sombre sans flash, traduction instantanée **FR / EN**, suite de tests d'intégration natifs (`node:test`), **Docker Compose** (avec reverse proxy Nginx) et **CI GitHub Actions**.
+- **Interface moderne & DevOps prêt pour la production** : Mode Clair / Sombre sans flash, traduction instantanée **FR / EN**, suite de tests d'intégration natifs (`node:test`), **Docker Compose** (reverse proxy Nginx), **CI GitHub Actions** et **packaging automatique Windows Release**.
 
 ### Aperçus de l'application
 
@@ -41,7 +47,41 @@
 
 ---
 
-## 2. Guide d'installation et de lancement
+## 2. Sift Portable — Clé USB (v2.0)
+
+Emportez Sift sur n'importe quelle clé USB Windows (64 bits), **sans aucune installation ni droits administrateur** : le runtime `Node.js 24` (`runtime\node.exe`) et l'interface web sont intégrés dans un seul dossier autonome.
+
+### Téléchargement et démarrage rapide
+
+1. Téléchargez la dernière archive **[`Sift-Portable-win64.zip`](https://github.com/CyprienCAV/sift/releases/latest/download/Sift-Portable-win64.zip)** depuis la page [GitHub Releases](https://github.com/CyprienCAV/sift/releases) *(une empreinte de vérification `Sift-Portable-win64.zip.sha256` est publiée à côté de chaque release)*.
+2. Décompressez l'archive et copiez le dossier `Sift-Portable/` sur votre clé USB.
+3. Double-cliquez sur **`Lancer-Sift.bat`** : Sift démarre automatiquement son serveur local tout-en-un sur le premier port libre (`3001–3020`) et ouvre votre navigateur.
+
+### Activer l'Audio & la Vidéo en 1 clic (FFmpeg)
+
+Pour garder le pack USB ultra-léger par défaut, le moteur **FFmpeg** est modulaire :
+- Cliquez sur le bouton **« Moteurs »** dans la barre de navigation (ou déposez directement un fichier `.mp4` / `.mp3` pour afficher l'invitation).
+- Cliquez sur **« Installer FFmpeg (1 clic) »** : Sift télécharge le binaire statique dans `engines\ffmpeg\`, supprime l'archive temporaire et débloque immédiatement les formats Audio & Vidéo sans recharger la page.
+- Vous pouvez désinstaller FFmpeg à tout moment depuis la même fenêtre pour libérer de l'espace sur la clé USB.
+
+### Éjection sécurisée de la clé USB
+
+- Vos presets, fiches contact et historique sont persistés sur la clé dans `data\app.db`, tandis que les fichiers temporaires de conversion sont déportés dans `%TEMP%\sift-work` sur le PC hôte pour préserver la mémoire flash de la clé.
+- Avant de retirer votre clé USB, cliquez sur le bouton **« Quitter (USB) »** dans la barre de navigation : Sift ferme proprement la base SQLite, purge `%TEMP%\sift-work`, arrête le serveur et confirme que la clé peut être éjectée en toute sécurité.
+
+### Construire le pack Portable soi-même en local
+
+```bash
+# Assemblage complet avec Node.js 24 win-x64 embarqué + génération de dist-portable/Sift-Portable-win64.zip
+node scripts/build-portable.mjs --with-node
+
+# Assemblage léger (réutilise le Node.js du système si runtime/node.exe est absent)
+node scripts/build-portable.mjs
+```
+
+---
+
+## 3. Guide d'installation et de lancement (Web / Dev)
 
 ### Option A — Lancement rapide en 1 commande avec Docker (Recommandé)
 
@@ -90,7 +130,7 @@ Vérification rapide : ouvrez `http://localhost:3001/api/health` → doit affich
 cd backend
 npm test
 ```
-La suite utilise le runner natif `node:test` sur un port éphémère (`0`) et une base SQLite temporaire dédiée (sans jamais modifier `backend/data/app.db`).
+La suite utilise le runner natif `node:test` sur un port éphémère (`0`), un dossier `/engines` temporaire et une base SQLite dédiée (sans jamais modifier `backend/data/app.db`).
 
 #### Étape 3 — Lancer le Frontend (Terminal 2)
 Ouvrez un **second terminal** à la racine du projet :
@@ -109,23 +149,24 @@ Ouvrez ensuite votre navigateur sur **`http://localhost:5173`**.
 
 ---
 
-## 3. Architecture & Explication du code
+## 4. Architecture & Explication du code
 
 ### Arborescence du dépôt
 ```text
 sift/
 ├── .github/workflows/
-│   └── ci.yml                   # Pipeline CI GitHub Actions (backend tests, frontend lint/build, Docker)
+│   ├── ci.yml                   # CI GitHub Actions (tests backend, lint/build frontend, Docker)
+│   └── release-portable.yml     # Build Windows, smoke-test, SHA-256 & GitHub Release Sift-Portable-win64.zip
 ├── assets/                      # Logo officiel (logo.png) et captures d'écran de l'application
-├── backend/                     # API REST Express, moteur de conversion v1.5 et base SQLite
+├── backend/                     # API REST Express, moteur de conversion v2.0 et base SQLite
 │   ├── data/                    # Base de données locale app.db (créée au lancement, ignorée par Git)
 │   ├── src/
-│   │   ├── config/              # Configuration (.env) et matrice des formats compatibles (formats.js)
+│   │   ├── config/              # Configuration standard/portable (env.js) et formats dynamiques (formats.js)
 │   │   ├── db/                  # Initialisation SQLite native (node:sqlite) : contacts, presets, history
-│   │   ├── routes/              # Routes REST : health, formats/convert/preview-compress, presets, contacts, history
-│   │   ├── services/            # Convertisseurs dédiés (images/ICO, documents, PDF, données XML/XLSX, ZIP)
+│   │   ├── routes/              # Routes REST : health, system, engines, formats/convert/preview, presets, contacts, history
+│   │   ├── services/            # Convertisseurs (images/ICO, docs, PDF, XML/XLSX, FFmpeg média, moteurs, ZIP)
 │   │   └── utils/               # Validation des signatures binaires (magicBytes.js)
-│   ├── tests/                   # Suite de tests d'intégration natifs Node.js (node:test)
+│   ├── tests/                   # Tests d'intégration natifs Node.js (CRUD, conversions, portable, moteurs)
 │   ├── Dockerfile               # Image production node:24-slim + HEALTHCHECK
 │   ├── .dockerignore
 │   ├── .env.example
@@ -133,8 +174,8 @@ sift/
 ├── frontend/                    # Interface React 19 + Vite + Tailwind CSS v4
 │   ├── public/logo.png          # Logo servi par l'application web
 │   ├── src/
-│   │   ├── api/                 # Client HTTP centralisé (client.js) compatible dev local & proxy /api
-│   │   ├── components/          # Navbar, Hero, Converter, CompareSliderModal, Presets, History, Downloads, Contacts, Footer
+│   │   ├── api/                 # Client HTTP centralisé (client.js) compatible dev local, Nginx & mode USB
+│   │   ├── components/          # Navbar, Hero, Converter, CompareSliderModal, EnginesModal, Presets, History, Downloads, Contacts, Footer
 │   │   ├── context/             # Gestion du thème Clair/Sombre et de la langue FR/EN
 │   │   └── i18n/                # Dictionnaire de traduction complet FR/EN
 │   ├── Dockerfile               # Build multi-stage (node:24-slim -> nginx:alpine)
@@ -142,8 +183,10 @@ sift/
 │   ├── .dockerignore
 │   ├── .env.example
 │   └── package.json
+├── scripts/
+│   └── build-portable.mjs       # Assembleur autonome Sift-Portable/ + --with-node (Sift-Portable-win64.zip)
 ├── docker-compose.yml           # Orchestration backend (volume sift_data) + frontend sur port 8080
-├── .gitignore                   # Exclusion des dépendances, secrets (.env) et fichiers temporaires
+├── .gitignore                   # Exclusion des dépendances, secrets (.env), dist-portable/, engines/ et temporaires
 └── README.md                    # Documentation complète du projet
 ```
 
@@ -154,9 +197,11 @@ La base est créée automatiquement au démarrage via le module natif `node:sqli
 - **`history`** : `id`, `file_count`, `source_formats`, `target_format`, `original_size`, `output_size`, `saved_bytes`, `as_zip`, `created_at`.
 
 ### Communication Frontend ↔ Backend
-Le frontend React communique avec le backend Express via `fetch` (`frontend/src/api/client.js`), en direct sur `http://localhost:3001` en dev local ou via le reverse proxy Nginx `/api` sur le port `8080` sous Docker :
+Le frontend React communique avec le backend Express via `fetch` (`frontend/src/api/client.js`), en direct sur `http://localhost:3001` en dev local, via le reverse proxy Nginx `/api` sous Docker, ou en mono-origine depuis Express en mode Portable USB :
 - `GET /api/health` : contrôle de disponibilité du serveur.
-- `GET /api/formats` : matrice des formats autorisés et capacités v1.5 (`sameFormatCompression`, `pdfMergeInputs`, `renameVariables`).
+- `GET /api/system/info` & `POST /api/system/shutdown` : détection du mode (`standard` | `portable`) et arrêt sécurisé avec purge `%TEMP%\sift-work` (mode portable uniquement).
+- `GET /api/engines`, `POST /api/engines/:id/install` (`202`), `DELETE /api/engines/:id` : gestion du module portable FFmpeg (`/engines`).
+- `GET /api/formats` : matrice des formats autorisés, capacités et déblocage dynamique Audio/Vidéo selon la présence de FFmpeg.
 - `POST /api/convert` : conversion/compression multi-fichiers (`FormData` : `files`, `targetFormat`, `quality`, `asZip`, `mergePdf`, `maxWidth`, `maxHeight`, `stripMetadata`, `renamePattern`) avec validation Magic Bytes et retour direct ou archive `.zip`.
 - `POST /api/preview-compress` : prévisualisation JSON en direct pour le comparateur Avant / Après (`originalSize`, `compressedSize`, `savedBytes`, `savedPercent`, `width`, `height`, `previewDataUrl`).
 - `GET / POST / PUT /:id / DELETE /:id` sur **`/api/presets`** et **`/api/contacts`**.
@@ -164,7 +209,7 @@ Le frontend React communique avec le backend Express via `fetch` (`frontend/src/
 
 ---
 
-## 4. Organisation & Étapes réalisées sur GitHub
+## 5. Organisation & Étapes réalisées sur GitHub
 
 Bien que réalisé en autonomie (solo), le projet applique rigoureusement le workflow collaboratif DevOps :
 - **Pilotage par GitHub Issues** :
@@ -172,21 +217,22 @@ Bien que réalisé en autonomie (solo), le projet applique rigoureusement le wor
   - `#2` — Moteur de conversion multi-fichiers, compression et export ZIP
   - `#3` — Interface web moderne (sections, thèmes, langues) et liaison API
   - `#4` — Logo, captures d'écran et documentation complète (`README.md`)
-- **Séparation stricte des branches & sprints v1.5** :
+- **Séparation stricte des branches & sprints** :
   - `main` : branche de référence stable, mise à jour uniquement via Pull Requests.
   - `back` & `front` : développements v1.0 isolés par périmètre.
-  - `feat/web-engine-pro` : Sprint 1 v1.5 (moteur ICO/XML/XLSX/PDF, Magic Bytes, EXIF, preview et historique SQLite).
-  - `feat/web-ui-pro` : Sprint 2 v1.5 (miniatures, comparateur Avant/Après, options avancées, section Historique & KPIs).
-  - `feat/devops-ci-docker` : Sprint 3 v1.5 (tests automatisés `node:test`, Docker Compose, Nginx & CI GitHub Actions).
-- **Commits conventionnels & Pull Requests** : livraisons découpées en commits explicites (`chore(...)`, `feat(...)`, `test(...)`, `ops: ...`, `ci: ...`, `docs: ...`), validées automatiquement par la CI.
+  - `feat/web-engine-pro`, `feat/web-ui-pro`, `feat/devops-ci-docker` : Sprints v1.5 (ICO/XML/XLSX/PDF, Magic Bytes, EXIF, comparateur Avant/Après, Historique SQLite, tests `node:test`, Docker & CI).
+  - `feat/portable-core` : Sprint 1 v2.0 (mode Portable USB, déport `%TEMP%`, port dynamique, arrêt sécurisé et script `build-portable.mjs`).
+  - `feat/modular-engines` : Sprint 2 v2.0 (gestionnaire `/engines`, installation 1 clic FFmpeg et conversion Audio/Vidéo).
+  - `ops/portable-release-ci` : Sprint 3 v2.0 (workflow Windows `release-portable.yml`, smoke test, SHA-256, lien direct de téléchargement v2.0 et documentation finale).
+- **Commits conventionnels & Pull Requests** : livraisons découpées en commits explicites (`chore(...)`, `feat(...)`, `test(...)`, `build(...)`, `ops(...)`, `ci: ...`, `docs(...)`), validées automatiquement par la CI.
 - **Sécurité & portabilité** : aucun secret ni fichier `.env` versionné ; présence des modèles `.env.example` dans `/backend` et `/frontend`.
 
 ---
 
-## 5. Retour d'expérience sur l'utilisation de l'IA
+## 6. Retour d'expérience sur l'utilisation de l'IA
 
 ### Méthodologie adoptée
-L'IA (Antigravity + assistant de cadrage) a été utilisée comme accélérateur de développement tout en gardant un contrôle strict sur l'architecture DevOps : découpage préalable en périmètres étanches (`/backend`, `/frontend`, puis DevOps), imposition du schéma SQLite et des contrats d'API avant génération, puis vérification systématique en local (tests automatisés, tests navigateur en direct et validation Docker).
+L'IA (Antigravity + assistant de cadrage) a été utilisée comme accélérateur de développement tout en gardant un contrôle strict sur l'architecture DevOps : découpage préalable en périmètres étanches (`/backend`, `/frontend`, puis DevOps & Packaging Portable), imposition du schéma SQLite et des contrats d'API avant génération, puis vérification systématique en local (tests automatisés, tests navigateur en direct et validation Docker/Portable).
 
 ### Deux exemples de prompts utiles
 1. **Cadrage technique du backend sans friction Windows :**
@@ -195,5 +241,5 @@ L'IA (Antigravity + assistant de cadrage) a été utilisée comme accélérateur
    > *« Nous sommes sur la branche Git "front". Travaille uniquement dans `/frontend`. Étape obligatoire avant de coder : lis d'abord `/backend/src/routes/` et `/backend/src/config/formats.js` pour utiliser exactement les mêmes URLs d'API, noms de champs `FormData` et structure JSON renvoyée par `GET /api/formats`. »*
 
 ### Difficultés / ajustements rencontrés et corrigés
-1. **Lancement local et différence de scripts (`npm start` vs `npm run dev`) :** après la génération dans l'environnement cloud, le test local sur Windows a d'abord renvoyé une connexion refusée sur `localhost:3001`, puis une erreur `Missing script: "start"` côté frontend car Vite utilise `npm run dev` alors que le backend utilise `npm start`. L'ajout de `docker compose up --build` et la documentation explicite des deux modes de lancement ont rendu le démarrage reproductible en une commande.
-2. **Ajustements visuels et ergonomiques post-génération :** lors des revues en direct dans le navigateur, plusieurs détails ont été affinés : cadrage du logo Sift dans la barre de navigation et le pied de page, alignement du ruban des formats, précision du scroll-spy, prévention de la sélection de texte pendant le glissement du comparateur Avant/Après, et support de `VITE_API_URL=""` via `??` pour le reverse proxy Nginx.
+1. **Lancement local et différence de scripts (`npm start` vs `npm run dev`) :** après la génération dans l'environnement cloud, le test local sur Windows a d'abord renvoyé une connexion refusée sur `localhost:3001`, puis une erreur `Missing script: "start"` côté frontend car Vite utilise `npm run dev` alors que le backend utilise `npm start`. L'ajout de `docker compose up --build`, du mode tout-en-un Portable (`Lancer-Sift.bat`) et de la documentation explicite a rendu le démarrage reproductible en une action.
+2. **Ajustements visuels et ergonomiques post-génération :** lors des revues en direct dans le navigateur, plusieurs détails ont été affinés : cadrage du logo Sift dans la barre de navigation et le pied de page, alignement du ruban des formats et de la barre de navigation sur une ligne, précision du scroll-spy, prévention de la sélection de texte pendant le glissement du comparateur Avant/Après, alignement du badge de statut dans la modale Moteurs et support de `VITE_API_URL=""` via `??` pour Nginx et le mode Portable USB.
