@@ -1,4 +1,4 @@
-import { Loader2, Menu, Moon, Power, Sun, Usb, X } from 'lucide-react';
+import { Cpu, Loader2, Menu, Moon, Power, Sun, Usb, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
@@ -12,7 +12,13 @@ const SECTIONS = [
   { id: 'contact', key: 'nav.contact' },
 ];
 
-export default function Navbar({ apiOnline, onPortableShutdown, onNotify }) {
+export default function Navbar({
+  apiOnline,
+  ffmpegInstalled = false,
+  onOpenEngines,
+  onPortableShutdown,
+  onNotify,
+}) {
   const { isDark, toggleTheme } = useTheme();
   const { lang, setLang, t } = useLanguage();
   const [activeSection, setActiveSection] = useState('presentation');
@@ -152,22 +158,41 @@ export default function Navbar({ apiOnline, onPortableShutdown, onNotify }) {
             })}
           </nav>
 
-          {/* Actions globales : statut API, Quitter USB (si portable), Switch FR/EN, Switch Thème */}
+          {/* Actions globales : statut API, Moteurs, Quitter USB (si portable), Switch FR/EN, Switch Thème */}
           <div className="flex shrink-0 items-center gap-2">
             {/* Indicateur discret d'état du backend */}
             <div
               title={apiOnline ? t('nav.apiOnline') : t('nav.apiOffline')}
-              className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/90 bg-slate-50/80 px-2.5 py-1 text-xs font-medium text-slate-600 sm:flex dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-400"
+              className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/90 bg-slate-50/80 px-2.5 py-1.5 text-xs font-medium text-slate-600 sm:flex dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-400"
             >
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${
                   apiOnline ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-              <span className={isPortable ? 'hidden 2xl:inline' : 'hidden xl:inline'}>
+              <span className="hidden 2xl:inline">
                 {apiOnline ? t('nav.apiOnline') : t('nav.apiOffline')}
               </span>
             </div>
+
+            {/* Bouton discret Moteurs modulaires (/engines) */}
+            <button
+              id="nav-engines-btn"
+              type="button"
+              onClick={onOpenEngines}
+              title={ffmpegInstalled ? t('nav.enginesReadyTitle') : t('nav.enginesOptionalTitle')}
+              className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0F172A] sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <Cpu className="h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-blue-400" />
+              <span>{t('nav.engines')}</span>
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  ffmpegInstalled
+                    ? 'bg-emerald-500'
+                    : 'bg-slate-300 dark:bg-slate-600'
+                }`}
+              />
+            </button>
 
             {/* Bouton d'arrêt sécurisé (affiché uniquement en mode portable USB) */}
             {isPortable && (
@@ -261,6 +286,25 @@ export default function Navbar({ apiOnline, onPortableShutdown, onNotify }) {
                   </a>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenEngines?.();
+                }}
+                className="mt-1 inline-flex items-center justify-between rounded-lg border border-slate-200/90 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Cpu className="h-4 w-4 text-[#2563EB] dark:text-blue-400" />
+                  <span>{t('nav.engines')}</span>
+                </span>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    ffmpegInstalled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-600'
+                  }`}
+                />
+              </button>
 
               {isPortable && (
                 <button

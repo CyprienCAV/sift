@@ -12,6 +12,7 @@ import {
   createHttpError,
   previewImageCompression,
 } from '../services/convert.service.js';
+import { isEngineInstalled } from '../services/engines.service.js';
 
 const router = Router();
 
@@ -42,9 +43,14 @@ function buildContentDisposition(filename) {
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
-// GET /api/formats — Catégories, extensions compatibles et capacités v1.5
-router.get('/formats', (_req, res) => {
-  res.json(getFormatsPayload());
+// GET /api/formats — Catégories, extensions compatibles et capacités dynamiques (v2.0)
+router.get('/formats', async (_req, res, next) => {
+  try {
+    const ffmpegInstalled = await isEngineInstalled('ffmpeg');
+    res.json(getFormatsPayload({ ffmpegInstalled }));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // POST /api/preview-compress — Prévisualisation JSON (Avant/Après) pour 1 image

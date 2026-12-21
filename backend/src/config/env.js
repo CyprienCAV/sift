@@ -34,7 +34,17 @@ export function resolveRuntimeConfig(env = process.env) {
 
   const isPortable = env.SIFT_PORTABLE === '1' || hasPortableFlag;
   const port = Number.parseInt(env.PORT || '3001', 10) || 3001;
-  const enginesDir = path.join(portableRoot, 'engines');
+
+  let enginesDir;
+  if (env.SIFT_ENGINES_DIR) {
+    enginesDir = path.isAbsolute(env.SIFT_ENGINES_DIR)
+      ? env.SIFT_ENGINES_DIR
+      : path.resolve(isPortable ? portableRoot : BACKEND_ROOT, env.SIFT_ENGINES_DIR);
+  } else {
+    enginesDir = isPortable
+      ? path.join(portableRoot, 'engines')
+      : path.join(BACKEND_ROOT, 'engines');
+  }
 
   let databasePath;
   let dataDir;
@@ -119,3 +129,15 @@ export const TEMP_DIR = runtimeConfig.tempDir;
 export const PORTABLE_TEMP_ROOT = runtimeConfig.portableTempRoot;
 export const ENGINES_DIR = runtimeConfig.enginesDir;
 export const FRONTEND_DIST_DIR = runtimeConfig.frontendDistDir;
+
+/**
+ * Retourne le dossier /engines actif en tenant compte d'une surcharge dynamique SIFT_ENGINES_DIR.
+ */
+export function getEnginesDir() {
+  if (process.env.SIFT_ENGINES_DIR) {
+    return path.isAbsolute(process.env.SIFT_ENGINES_DIR)
+      ? process.env.SIFT_ENGINES_DIR
+      : path.resolve(IS_PORTABLE ? PORTABLE_ROOT : BACKEND_ROOT, process.env.SIFT_ENGINES_DIR);
+  }
+  return ENGINES_DIR;
+}

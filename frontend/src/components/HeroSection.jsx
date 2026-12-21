@@ -19,6 +19,11 @@ const FORMAT_BADGES = [
   'YAML',
   'XML',
   'XLSX',
+  'MP4',
+  'WEBM',
+  'GIF',
+  'MP3',
+  'WAV',
 ];
 
 export default function HeroSection() {
