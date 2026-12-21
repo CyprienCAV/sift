@@ -1,0 +1,190 @@
+name: Release Sift Portable (Windows x64)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-portable-win64:
+    name: Build & Smoke-Test Sift-Portable-win64.zip
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install & test backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm test
+
+      - name: Install, lint & build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: Assemble Sift-Portable with embedded Node.js 24 (win-x64)
+        run: node scripts/build-portable.mjs --with-node
+
+      - name: Verify archive structure & absence of residual SQLite files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zipPath = (Resolve-Path "dist-portable\Sift-Portable-win64.zip").Path
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            $entries = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+            $required = @(
+              "Sift-Portable/runtime/node.exe",
+              "Sift-Portable/Lancer-Sift.bat",
+              "Sift-Portable/README-USB.txt",
+              "Sift-Portable/portable.flag",
+              "Sift-Portable/frontend-dist/index.html",
+              "Sift-Portable/backend/src/server.js"
+            )
+            foreach ($item in $required) {
+              if (-not ($entries -contains $item)) {
+                throw "Missing required entry in archive: $item"
+              }
+            }
+            $dbEntries = $entries | Where-Object { $_ -match '\.db(-wal|-shm)?$' }
+            if ($dbEntries) {
+              throw "Residual SQLite database file(s) found inside ZIP: $($dbEntries -join ', ')"
+            }
+            Write-Host "Archive verified cleanly ($($entries.Count) entries, 0 residual .db files)."
+          } finally {
+            $zip.Dispose()
+          }
+
+      - name: Smoke-test embedded Windows portable server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $nodeExe = (Resolve-Path "dist-portable\Sift-Portable\runtime\node.exe").Path
+          $serverJs = (Resolve-Path "dist-portable\Sift-Portable\backend\src\server.js").Path
+          $portableDir = (Resolve-Path "dist-portable\Sift-Portable").Path
+
+          $env:SIFT_PORTABLE = "1"
+          $env:PORT = "3001"
+
+          $proc = Start-Process -FilePath $nodeExe -ArgumentList "`"$serverJs`"" -WorkingDirectory $portableDir -PassThru -NoNewWindow
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              if ($proc.HasExited) {
+                throw "Portable server exited prematurely with code $($proc.ExitCode)"
+              }
+              try {
+                $healthResp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/api/health" -UseBasicParsing -TimeoutSec 3
+                if ($healthResp.StatusCode -eq 200) {
+                  $health = $healthResp.Content | ConvertFrom-Json
+                  if ($health.status -eq "ok" -and $health.app -eq "Sift") {
+                    $ready = $true
+                    break
+                  }
+                }
+              } catch {
+                # Server still starting up
+              }
+            }
+
+            if (-not $ready) {
+              throw "Timed out waiting for Sift Portable /api/health to respond 200."
+            }
+
+            # Verify React SPA served directly by Express
+            $spaResp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/" -UseBasicParsing -TimeoutSec 5
+            if ($spaResp.StatusCode -ne 200) {
+              throw "GET / returned status $($spaResp.StatusCode)"
+            }
+
+            # Verify /api/system/info reports portable mode
+            $infoResp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/api/system/info" -UseBasicParsing -TimeoutSec 5
+            if ($infoResp.StatusCode -ne 200) {
+              throw "GET /api/system/info returned status $($infoResp.StatusCode)"
+            }
+            $info = $infoResp.Content | ConvertFrom-Json
+            if ($info.mode -ne "portable") {
+              throw "Expected mode='portable' from /api/system/info, got '$($info.mode)'"
+            }
+            Write-Host "System info OK: mode=$($info.mode), version=$($info.version), port=$($info.port)"
+
+            # Verify /api/engines responds 200 and exposes ffmpeg entry
+            $enginesResp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/api/engines" -UseBasicParsing -TimeoutSec 5
+            if ($enginesResp.StatusCode -ne 200) {
+              throw "GET /api/engines returned status $($enginesResp.StatusCode)"
+            }
+            $engines = $enginesResp.Content | ConvertFrom-Json
+            $ffmpeg = $engines | Where-Object { $_.id -eq "ffmpeg" }
+            if (-not $ffmpeg) {
+              throw "GET /api/engines did not include ffmpeg entry."
+            }
+            Write-Host "Engines API OK: ffmpeg installed=$($ffmpeg.installed), source=$($ffmpeg.source)"
+
+            # Gracefully shut down via POST /api/system/shutdown
+            $shutResp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/api/system/shutdown" -Method POST -UseBasicParsing -TimeoutSec 5
+            if ($shutResp.StatusCode -ne 200) {
+              throw "POST /api/system/shutdown returned status $($shutResp.StatusCode)"
+            }
+            $shutBody = $shutResp.Content | ConvertFrom-Json
+            if ($shutBody.status -ne "shutting_down") {
+              throw "Unexpected shutdown payload: $($shutResp.Content)"
+            }
+
+            if (-not $proc.WaitForExit(10000)) {
+              throw "Portable server did not exit cleanly within 10s after /api/system/shutdown."
+            }
+            Write-Host "Portable shutdown OK (exit code $($proc.ExitCode))."
+          } finally {
+            if ($proc -and -not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zipPath = "dist-portable\Sift-Portable-win64.zip"
+          $shaPath = "dist-portable\Sift-Portable-win64.zip.sha256"
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $line = "$hash  Sift-Portable-win64.zip`n"
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) $shaPath), $line, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "SHA-256: $line"
+
+      - name: Upload portable build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sift-Portable-win64
+          path: |
+            dist-portable/Sift-Portable-win64.zip
+            dist-portable/Sift-Portable-win64.zip.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist-portable/Sift-Portable-win64.zip
+            dist-portable/Sift-Portable-win64.zip.sha256
