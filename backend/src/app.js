@@ -9,6 +9,7 @@ import {
   FRONTEND_DIST_DIR,
   IS_PORTABLE,
   PORT,
+  RUNTIME_MODE,
   TEMP_DIR,
   getEnginesDir,
 } from './config/env.js';
@@ -19,11 +20,14 @@ import healthRoutes from './routes/health.routes.js';
 import historyRoutes from './routes/history.routes.js';
 import presetsRoutes from './routes/presets.routes.js';
 import { createSystemRouter } from './routes/system.routes.js';
+import watchFoldersRoutes from './routes/watchFolders.routes.js';
+import workflowsRoutes from './routes/workflows.routes.js';
 
 export function createApp(options = {}) {
   const app = express();
 
   const isPortable = options.isPortable ?? IS_PORTABLE;
+  const runtimeMode = options.mode || (isPortable ? 'portable' : RUNTIME_MODE);
   const frontendDistDir =
     options.frontendDistDir !== undefined ? options.frontendDistDir : FRONTEND_DIST_DIR;
 
@@ -31,7 +35,7 @@ export function createApp(options = {}) {
     options.getRuntimeInfo ||
     (() => ({
       version: APP_VERSION,
-      mode: isPortable ? 'portable' : 'standard',
+      mode: runtimeMode,
       port: typeof options.getPort === 'function' ? options.getPort() : PORT,
       dataDir: options.dataDir || DATA_DIR,
       tempDir: options.tempDir || TEMP_DIR,
@@ -51,6 +55,8 @@ export function createApp(options = {}) {
   app.use('/api', healthRoutes);
   app.use('/api/contacts', contactsRoutes);
   app.use('/api/presets', presetsRoutes);
+  app.use('/api/workflows', workflowsRoutes);
+  app.use('/api/watch-folders', watchFoldersRoutes);
   app.use('/api/history', historyRoutes);
   app.use('/api/engines', enginesRoutes);
   app.use(
