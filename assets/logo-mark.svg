@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" role="img" aria-label="Sift">
+  <defs>
+    <linearGradient id="sift-lower-grad" x1="140" y1="240" x2="374" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1d4ed8" />
+      <stop offset="55%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+    <linearGradient id="sift-upper-grad" x1="136" y1="104" x2="380" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="52%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+    <linearGradient id="sift-fold-shadow" x1="215" y1="244" x2="322" y2="274" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090b10" stop-opacity="0" />
+      <stop offset="55%" stop-color="#090b10" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#090b10" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Lower flow ribbon -->
+  <path
+    d="M 206 243.5 L 321.97 272.46 A 66 66 0 0 1 306 402.5 L 138 402.5"
+    stroke="url(#sift-lower-grad)"
+    stroke-width="72"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Soft fold depth under the overlapping upper ribbon -->
+  <path
+    d="M 212 252 L 312 277"
+    stroke="url(#sift-fold-shadow)"
+    stroke-width="74"
+    stroke-linecap="round"
+  />
+
+  <!-- Upper flow ribbon -->
+  <path
+    d="M 374 109.5 L 206 109.5 A 66 66 0 0 0 190.03 239.54 L 306 268.5"
+    stroke="url(#sift-upper-grad)"
+    stroke-width="72"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
