@@ -158,4 +158,77 @@ describe('Sift Backend — System Routes & Portable USB Mode', () => {
       await new Promise((resolve) => portableServer.close(resolve));
     }
   });
+
+  it('desktop mode allows Tauri origins, blocks external origins, and permits controlled shutdown', async () => {
+    let shutdownReason = null;
+    let desktopServer;
+    const desktopApp = createApp({
+      isPortable: false,
+      mode: 'desktop',
+      frontendDistDir: null,
+      getRuntimeInfo: () => ({
+        version: '3.0.0',
+        mode: 'desktop',
+        port: desktopServer?.address()?.port ?? 3001,
+        dataDir: tmpDir,
+        tempDir: path.join(os.tmpdir(), 'sift-work'),
+        enginesDir: path.join(tmpDir, 'engines'),
+      }),
+      onShutdown: (reason) => {
+        shutdownReason = reason;
+      },
+    });
+
+    const desktopUrl = await new Promise((resolve) => {
+      desktopServer = desktopApp.listen(0, '127.0.0.1', () => {
+        resolve(`http://127.0.0.1:${desktopServer.address().port}`);
+      });
+    });
+
+    try {
+      // Allowed Tauri origins
+      for (const origin of [
+        'http://tauri.localhost',
+        'https://tauri.localhost',
+        'tauri://localhost',
+        'http://127.0.0.1:5173',
+        'http://localhost:5173',
+      ]) {
+        const res = await fetch(`${desktopUrl}/api/health`, {
+          headers: { Origin: origin },
+        });
+        assert.equal(res.status, 200);
+        assert.equal(
+          res.headers.get('access-control-allow-origin'),
+          origin,
+          `Expected CORS allow for ${origin}`,
+        );
+      }
+
+      // Disallowed external origin must not be reflected in desktop mode
+      const blockedRes = await fetch(`${desktopUrl}/api/health`, {
+        headers: { Origin: 'https://untrusted.example.com' },
+      });
+      assert.equal(blockedRes.status, 200);
+      assert.equal(blockedRes.headers.get('access-control-allow-origin'), null);
+
+      // /api/system/info reports desktop mode
+      const info = await (await fetch(`${desktopUrl}/api/system/info`)).json();
+      assert.equal(info.mode, 'desktop');
+      assert.equal(info.version, '3.0.0');
+
+      // /api/system/shutdown is permitted in desktop mode
+      const shutRes = await fetch(`${desktopUrl}/api/system/shutdown`, {
+        method: 'POST',
+        headers: { Origin: 'http://tauri.localhost' },
+      });
+      assert.equal(shutRes.status, 200);
+      assert.equal(shutRes.headers.get('access-control-allow-origin'), 'http://tauri.localhost');
+      assert.deepEqual(await shutRes.json(), { status: 'shutting_down' });
+      await new Promise((r) => setTimeout(r, 150));
+      assert.equal(shutdownReason, 'api_shutdown');
+    } finally {
+      await new Promise((resolve) => desktopServer.close(resolve));
+    }
+  });
 });
