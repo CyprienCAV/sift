@@ -24,6 +24,13 @@ function detectInitialRuntimeMode() {
   return 'standard';
 }
 
+const VIEW_SHORTCUT_MAP = {
+  1: 'converter',
+  2: 'automation',
+  3: 'history',
+  4: 'settings',
+};
+
 export default function App() {
   const { t } = useLanguage();
   const [runtimeMode, setRuntimeMode] = useState(detectInitialRuntimeMode);
@@ -36,6 +43,8 @@ export default function App() {
   const [formatsRefreshKey, setFormatsRefreshKey] = useState(0);
   const [perfRefreshKey, setPerfRefreshKey] = useState(0);
   const [activeWatchCount, setActiveWatchCount] = useState(0);
+  const [totalSavedBytes, setTotalSavedBytes] = useState(0);
+  const [isConverting, setIsConverting] = useState(false);
   const [workflows, setWorkflows] = useState([]);
   const [pendingWorkflowRunId, setPendingWorkflowRunId] = useState(null);
 
@@ -108,17 +117,41 @@ export default function App() {
     };
   }, [isDesktopShell]);
 
-  // Raccourci global Ctrl+K / Cmd+K pour la Command Palette
+  // Raccourcis clavier globaux Desktop : Ctrl+K (palette) & Ctrl+1..4 (vues)
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const lower = event.key.toLowerCase();
+      if (lower === 'k') {
         event.preventDefault();
         setCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (isDesktopShell && !event.altKey && !event.shiftKey && VIEW_SHORTCUT_MAP[event.key]) {
+        event.preventDefault();
+        setCommandPaletteOpen(false);
+        setActiveView(VIEW_SHORTCUT_MAP[event.key]);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isDesktopShell]);
+
+  // Synchronise le mini-widget "Espace économisé" dans le pied de sidebar
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getHistoryStats()
+      .then((stats) => {
+        if (!cancelled && stats && typeof stats === 'object') {
+          setTotalSavedBytes(Math.max(0, Number(stats.totalSavedBytes || 0)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [historyRefreshKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,14 +222,12 @@ export default function App() {
         id="portable-safe-eject-screen"
         className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-app)] px-4 py-12 text-[var(--text-primary)]"
       >
-        <div className="w-full max-w-lg animate-sift-in rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-8 text-center shadow-2xl">
+        <div className="sift-elevated w-full max-w-lg animate-sift-in rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-8 text-center">
           <div className="mx-auto mb-5 flex items-center justify-center">
             <SiftLogo size={56} />
           </div>
 
-          <div
-            className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300"
-          >
+          <div className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300">
             <ShieldCheck className="h-3.5 w-3.5" />
             <Usb className="h-3.5 w-3.5" />
             <span>{t('portable.badge')}</span>
@@ -239,6 +270,8 @@ export default function App() {
           onSelectView={setActiveView}
           apiOnline={apiOnline}
           activeWatchCount={activeWatchCount}
+          totalSavedBytes={totalSavedBytes}
+          converting={isConverting}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
           onPortableShutdown={handlePortableShutdown}
           onNotify={notify}
@@ -252,6 +285,7 @@ export default function App() {
               onRetryHealth={checkHealth}
               onNotify={notify}
               onConversionSuccess={handleConversionSuccess}
+              onConvertingChange={setIsConverting}
               onCliFilesFocus={() => setActiveView('converter')}
             />
           )}
