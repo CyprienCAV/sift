@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cypriencav.github.io/sift/sitemap.xml
