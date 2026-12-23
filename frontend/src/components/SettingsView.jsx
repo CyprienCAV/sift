@@ -1,0 +1,891 @@
+import {
+  Check,
+  CheckCircle2,
+  Cpu,
+  Download,
+  ExternalLink,
+  Film,
+  Gauge,
+  Globe,
+  Info,
+  Leaf,
+  Loader2,
+  Monitor,
+  Moon,
+  MousePointerClick,
+  Palette,
+  RotateCcw,
+  Sliders,
+  Sparkles,
+  Sun,
+  Trash2,
+  Zap,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useState } from 'react';
+import { api } from '../api/client.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
+import { ACCENT_LIST } from '../context/preferencesConfig.js';
+import {
+  getContextMenuStatus,
+  isTauriDesktop,
+  setContextMenuEnabled,
+} from '../utils/desktopBridge.js';
+import SiftLogo from './SiftLogo.jsx';
+import ToggleSwitch from './ToggleSwitch.jsx';
+
+const TABS = [
+  { id: 'appearance', icon: Palette },
+  { id: 'general', icon: Sliders },
+  { id: 'performance', icon: Cpu },
+  { id: 'windows', icon: Monitor },
+  { id: 'about', icon: Info },
+];
+
+const PERF_KEYS = [
+  { id: 'eco', icon: Leaf },
+  { id: 'normal', icon: Gauge },
+  { id: 'turbo', icon: Zap },
+];
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Vue Réglages dédiée de Sift Desktop ++ / Portable (5 onglets animés).
+ */
+export default function SettingsView({
+  runtimeMode,
+  systemInfo,
+  ffmpegInstalled,
+  onOpenEngines,
+  onHistoryCleared,
+  onPerfChanged,
+  onNotify,
+}) {
+  const { lang, setLang, t } = useLanguage();
+  const {
+    preferences,
+    isCompact,
+    setThemeMode,
+    setAccent,
+    setDensity,
+    setAnimations,
+    setCloseBehavior,
+    setDefaultQuality,
+    resetPreferences,
+  } = usePreferences();
+
+  const [activeTab, setActiveTab] = useState('appearance');
+  const [perfConfig, setPerfConfig] = useState({
+    performanceProfile: 'normal',
+    concurrency: 2,
+    ffmpegThreads: 2,
+    cpuCount: systemInfo?.cpuCount || 4,
+  });
+  const [savingPerf, setSavingPerf] = useState(false);
+
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
+  const [exportingHistory, setExportingHistory] = useState(false);
+
+  const desktopNative = isTauriDesktop();
+  const [contextMenu, setContextMenu] = useState({
+    loading: desktopNative,
+    supported: false,
+    enabled: false,
+    saving: false,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getSystemSettings()
+      .then((settings) => {
+        if (!cancelled && settings?.performanceProfile) {
+          setPerfConfig(settings);
+        }
+      })
+      .catch(() => {});
+
+    if (desktopNative) {
+      getContextMenuStatus()
+        .then((status) => {
+          if (!cancelled) {
+            setContextMenu({
+              loading: false,
+              supported: Boolean(status?.supported),
+              enabled: Boolean(status?.enabled),
+              saving: false,
+            });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setContextMenu({ loading: false, supported: false, enabled: false, saving: false });
+          }
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [desktopNative]);
+
+  const handleSelectProfile = async (profileId) => {
+    if (savingPerf || perfConfig.performanceProfile === profileId) return;
+    setSavingPerf(true);
+    try {
+      const updated = await api.updateSystemSettings({ performanceProfile: profileId });
+      setPerfConfig(updated);
+      onPerfChanged?.();
+      onNotify?.({
+        type: 'success',
+        message: t('automation.profileSavedToast', {
+          profile: t(`automation.profiles.${profileId}.name`),
+        }),
+      });
+    } catch (err) {
+      onNotify?.({ type: 'error', message: err?.message || String(err) });
+    } finally {
+      setSavingPerf(false);
+    }
+  };
+
+  const handleToggleContextMenu = async () => {
+    if (contextMenu.saving || !contextMenu.supported) return;
+    setContextMenu((prev) => ({ ...prev, saving: true }));
+    try {
+      const updated = await setContextMenuEnabled(!contextMenu.enabled);
+      setContextMenu({
+        loading: false,
+        supported: Boolean(updated?.supported),
+        enabled: Boolean(updated?.enabled),
+        saving: false,
+      });
+      onNotify?.({
+        type: 'success',
+        message: updated?.enabled
+          ? t('automation.contextMenuEnabledToast')
+          : t('automation.contextMenuDisabledToast'),
+      });
+    } catch (err) {
+      setContextMenu((prev) => ({ ...prev, saving: false }));
+      onNotify?.({ type: 'error', message: err?.message || String(err) });
+    }
+  };
+
+  const handleExportHistory = async (format) => {
+    setExportingHistory(true);
+    try {
+      const rows = await api.getHistory(200);
+      if (!Array.isArray(rows) || rows.length === 0) {
+        onNotify?.({ type: 'info', message: t('history.empty') });
+        return;
+      }
+      if (format === 'json') {
+        downloadBlob(
+          new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json;charset=utf-8' }),
+          `sift-history-${new Date().toISOString().slice(0, 10)}.json`,
+        );
+        onNotify?.({ type: 'success', message: t('history.exportedJsonToast') });
+      } else {
+        const cols = [
+          'id',
+          'created_at',
+          'file_count',
+          'source_formats',
+          'target_format',
+          'original_size',
+          'output_size',
+          'saved_bytes',
+          'as_zip',
+        ];
+        const lines = [
+          cols.join(','),
+          ...rows.map((r) => cols.map((c) => JSON.stringify(r[c] ?? '')).join(',')),
+        ];
+        downloadBlob(
+          new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }),
+          `sift-history-${new Date().toISOString().slice(0, 10)}.csv`,
+        );
+        onNotify?.({ type: 'success', message: t('history.exportedCsvToast') });
+      }
+    } catch (err) {
+      onNotify?.({ type: 'error', message: err?.message || String(err) });
+    } finally {
+      setExportingHistory(false);
+    }
+  };
+
+  const handleClearHistory = async () => {
+    try {
+      await api.clearHistory();
+      setConfirmClearHistory(false);
+      onHistoryCleared?.();
+      onNotify?.({ type: 'success', message: t('history.clearedAllToast') });
+    } catch (err) {
+      onNotify?.({ type: 'error', message: err?.message || String(err) });
+    }
+  };
+
+  return (
+    <section
+      id="settings-view"
+      className={`flex h-full min-h-0 w-full flex-col overflow-hidden ${
+        isCompact ? 'p-3' : 'p-5'
+      }`}
+    >
+      {/* En-tête + onglets animés */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3.5">
+        <div>
+          <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+            {t('settings.title')}
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">{t('settings.subtitle')}</p>
+        </div>
+
+        <div
+          role="tablist"
+          className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
+        >
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`settings-tab-${tab.id}`}
+                role="tab"
+                aria-selected={active}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="settings-tab-pill"
+                    transition={{ type: 'spring', stiffness: 520, damping: 36 }}
+                    className="absolute inset-0 rounded-lg border border-[var(--border-hover)]"
+                    style={{ backgroundColor: 'var(--accent-soft)' }}
+                  />
+                )}
+                <Icon
+                  className="relative z-10 h-3.5 w-3.5"
+                  style={active ? { color: 'var(--accent)' } : undefined}
+                />
+                <span className="relative z-10">{t(`settings.tabs.${tab.id}`)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Corps scrollable en interne */}
+      <div className="sift-scroll mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="mx-auto max-w-3xl">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.14 }}
+              className="space-y-4"
+            >
+              {/* ONGLET 1 : APPARENCE */}
+              {activeTab === 'appearance' && (
+                <>
+                  {/* Thème : Sombre / Clair / Système */}
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      {t('settings.themeTitle')}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {t('settings.themeDesc')}
+                    </p>
+                    <div className="mt-3.5 grid gap-2.5 sm:grid-cols-3">
+                      {[
+                        { id: 'dark', icon: Moon, label: t('settings.themeDark') },
+                        { id: 'light', icon: Sun, label: t('settings.themeLight') },
+                        { id: 'system', icon: Monitor, label: t('settings.themeSystem') },
+                      ].map((opt) => {
+                        const Icon = opt.icon;
+                        const active = preferences.themeMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            id={`settings-theme-${opt.id}`}
+                            type="button"
+                            onClick={() => setThemeMode(opt.id)}
+                            className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-semibold transition-all ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--bg-card)] text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]'
+                            }`}
+                            style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Icon
+                                className="h-4 w-4"
+                                style={active ? { color: 'var(--accent)' } : undefined}
+                              />
+                              <span>{opt.label}</span>
+                            </span>
+                            {active && (
+                              <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Couleur d'accentuation (5 choix) */}
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      {t('settings.accentTitle')}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {t('settings.accentDesc')}
+                    </p>
+                    <div className="mt-3.5 flex flex-wrap gap-2.5">
+                      {ACCENT_LIST.map((preset) => {
+                        const active = preferences.accent === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            id={`settings-accent-${preset.id}`}
+                            type="button"
+                            onClick={() => setAccent(preset.id)}
+                            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--bg-card)] text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]'
+                            }`}
+                            style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                          >
+                            <span
+                              className="flex h-4 w-4 items-center justify-center rounded-full text-white shadow-xs"
+                              style={{ backgroundColor: preset.swatch }}
+                            >
+                              {active && <Check className="h-2.5 w-2.5" />}
+                            </span>
+                            <span>{t(`settings.accents.${preset.id}`)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Densité & Animations */}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                        {t('settings.densityTitle')}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        {t('settings.densityDesc')}
+                      </p>
+                      <div className="mt-3.5 grid grid-cols-2 gap-2">
+                        {['comfortable', 'compact'].map((d) => {
+                          const active = preferences.density === d;
+                          return (
+                            <button
+                              key={d}
+                              id={`settings-density-${d}`}
+                              type="button"
+                              onClick={() => setDensity(d)}
+                              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                                active
+                                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]'
+                              }`}
+                              style={
+                                active ? { backgroundColor: 'var(--accent-soft)' } : undefined
+                              }
+                            >
+                              {t(`settings.density.${d}`)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                        {t('settings.animationsTitle')}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        {t('settings.animationsDesc')}
+                      </p>
+                      <div className="mt-3.5 grid grid-cols-2 gap-2">
+                        {['enabled', 'reduced'].map((mode) => {
+                          const active = preferences.animations === mode;
+                          return (
+                            <button
+                              key={mode}
+                              id={`settings-animations-${mode}`}
+                              type="button"
+                              onClick={() => setAnimations(mode)}
+                              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-all ${
+                                active
+                                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]'
+                              }`}
+                              style={
+                                active ? { backgroundColor: 'var(--accent-soft)' } : undefined
+                              }
+                            >
+                              {t(`settings.animations.${mode}`)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ONGLET 2 : GÉNÉRAL */}
+              {activeTab === 'general' && (
+                <>
+                  {/* Langue FR / EN */}
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          <Globe className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                            {t('settings.languageTitle')}
+                          </h3>
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            {t('settings.languageDesc')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-1">
+                        {[
+                          { id: 'fr', label: 'Français' },
+                          { id: 'en', label: 'English' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            id={`settings-lang-${opt.id}`}
+                            type="button"
+                            onClick={() => setLang(opt.id)}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              lang === opt.id
+                                ? 'text-white'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
+                            style={
+                              lang === opt.id ? { backgroundColor: 'var(--accent)' } : undefined
+                            }
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Comportement à la fermeture (Desktop) */}
+                  {runtimeMode === 'desktop' && (
+                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                        {t('settings.closeBehaviorTitle')}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        {t('settings.closeBehaviorDesc')}
+                      </p>
+                      <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
+                        {['tray', 'quit'].map((mode) => {
+                          const active = preferences.closeBehavior === mode;
+                          return (
+                            <button
+                              key={mode}
+                              id={`settings-close-${mode}`}
+                              type="button"
+                              onClick={() => setCloseBehavior(mode)}
+                              className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-all ${
+                                active
+                                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]'
+                              }`}
+                              style={
+                                active ? { backgroundColor: 'var(--accent-soft)' } : undefined
+                              }
+                            >
+                              <span className="text-xs font-semibold text-[var(--text-primary)]">
+                                {t(`settings.closeOptions.${mode}.title`)}
+                              </span>
+                              <span className="mt-1 text-[11px] text-[var(--text-muted)]">
+                                {t(`settings.closeOptions.${mode}.desc`)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Qualité par défaut */}
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                          {t('settings.defaultQualityTitle')}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          {t('settings.defaultQualityDesc')}
+                        </p>
+                      </div>
+                      <span
+                        className="rounded-lg px-2.5 py-1 font-mono text-xs font-bold tabular-nums"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        {preferences.defaultQuality}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={5}
+                      value={preferences.defaultQuality}
+                      onChange={(e) => setDefaultQuality(Number(e.target.value))}
+                      className="sift-range mt-3.5 w-full bg-[var(--bg-subtle)]"
+                    />
+                  </div>
+
+                  {/* Réinitialisation des préférences d'interface */}
+                  <div className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-3.5">
+                    <span className="text-xs text-[var(--text-secondary)]">
+                      {t('settings.resetPrefsHint')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetPreferences();
+                        onNotify?.({ type: 'info', message: t('settings.resetPrefsToast') });
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{t('settings.resetPrefsButton')}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* ONGLET 3 : PERFORMANCE & MOTEURS */}
+              {activeTab === 'performance' && (
+                <>
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      {t('automation.perfTitle')}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {t('automation.perfSubtitle')}
+                    </p>
+                    <div className="mt-3.5 grid gap-2.5 sm:grid-cols-3">
+                      {PERF_KEYS.map(({ id, icon: Icon }) => {
+                        const active = perfConfig.performanceProfile === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={savingPerf}
+                            onClick={() => handleSelectProfile(id)}
+                            className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-all ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--bg-card)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-app)] hover:border-[var(--border-hover)]'
+                            }`}
+                            style={
+                              active ? { backgroundColor: 'var(--accent-soft)' } : undefined
+                            }
+                          >
+                            <div className="flex w-full items-center justify-between">
+                              <span
+                                className="inline-flex items-center gap-1.5 text-xs font-bold"
+                                style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                              >
+                                <Icon className="h-3.5 w-3.5" />
+                                <span>{t(`automation.profiles.${id}.name`)}</span>
+                              </span>
+                              {active && (
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5"
+                                  style={{ color: 'var(--accent)' }}
+                                />
+                              )}
+                            </div>
+                            <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                              {t(`automation.profiles.${id}.desc`)}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Module FFmpeg Audio / Vidéo */}
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          <Film className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                              {t('engines.ffmpegTitle')}
+                            </h3>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                ffmpegInstalled
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                  : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {ffmpegInstalled
+                                ? t('engines.statusActive')
+                                : t('engines.statusNotInstalled')}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            {t('engines.ffmpegSubtitle')}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        id="settings-manage-ffmpeg-btn"
+                        type="button"
+                        onClick={onOpenEngines}
+                        className="sift-btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+                      >
+                        <Cpu className="h-3.5 w-3.5" />
+                        <span>{t('settings.manageEnginesBtn')}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Gestion de l'historique local */}
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                          {t('settings.historyToolsTitle')}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          {t('settings.historyToolsDesc')}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={exportingHistory}
+                          onClick={() => handleExportHistory('csv')}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 font-mono text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>CSV</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={exportingHistory}
+                          onClick={() => handleExportHistory('json')}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 font-mono text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>JSON</span>
+                        </button>
+
+                        {confirmClearHistory ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleClearHistory}
+                              className="rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                            >
+                              {t('history.confirmClear')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClearHistory(false)}
+                              className="rounded-xl border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)]"
+                            >
+                              {t('history.cancel')}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearHistory(true)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-500/15 dark:text-red-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>{t('history.clearAll')}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* ONGLET 4 : INTÉGRATION WINDOWS */}
+              {activeTab === 'windows' && (
+                <div className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      {t('automation.windowsIntegrationTitle')}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {t('automation.windowsIntegrationSubtitle')}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        <MousePointerClick className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-semibold text-[var(--text-primary)] sm:text-sm">
+                          {t('automation.contextMenuLabel')}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          {contextMenu.loading || contextMenu.supported
+                            ? t('automation.contextMenuHint')
+                            : t('automation.contextMenuUnsupported')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {(contextMenu.loading || contextMenu.saving) && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" />
+                      )}
+                      <ToggleSwitch
+                        id="settings-windows-context-menu-toggle"
+                        checked={contextMenu.enabled}
+                        disabled={
+                          contextMenu.loading || contextMenu.saving || !contextMenu.supported
+                        }
+                        ariaLabel={t('automation.contextMenuLabel')}
+                        onChange={handleToggleContextMenu}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      {t('settings.windowsHelpTitle')}
+                    </p>
+                    <p className="mt-1">{t('settings.windowsHelpBody')}</p>
+                  </div>
+                </div>
+              )}
+
+              {/* ONGLET 5 : À PROPOS */}
+              {activeTab === 'about' && (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-6">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <SiftLogo size={52} />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+                          Sift
+                        </h3>
+                        <span
+                          className="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          v{systemInfo?.version || '3.0.0'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                        {t('footer.tagline')}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3.5">
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {t('settings.aboutModeLabel')}
+                      </p>
+                      <p className="mt-0.5 font-mono text-xs font-semibold text-[var(--text-primary)]">
+                        {runtimeMode === 'desktop' ? t('desktop.badge') : t('portable.badge')}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3.5">
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {t('settings.aboutPrivacyLabel')}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>{t('settings.aboutPrivacyValue')}</span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--border-subtle)] pt-4">
+                    <a
+                      id="settings-report-issue-link"
+                      href="https://github.com/CyprienCAV/sift/issues"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-hover)]"
+                    >
+                      <span>{t('settings.reportBugOrFormat')}</span>
+                      <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    </a>
+
+                    <a
+                      href="https://github.com/CyprienCAV/sift/releases"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      <span>{t('footer.releases')}</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </section>
+  );
+}

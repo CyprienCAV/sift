@@ -17,6 +17,8 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { hideToTray, isTauriDesktop, quitApp } from '../utils/desktopBridge.js';
 
+import SiftLogo from './SiftLogo.jsx';
+
 const SECTIONS = [
   { id: 'presentation', key: 'nav.presentation' },
   { id: 'converter', key: 'nav.converter' },
@@ -150,9 +152,9 @@ export default function Navbar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0B1120]/85">
+      <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          {/* Marque, Logo & Badge discret Mode (USB Portable / Desktop ++ / Web Local) */}
+          {/* Marque, Logo 100 % transparent & Badge discret Mode */}
           <div className="flex shrink-0 items-center gap-2.5">
             <a
               id="nav-brand-logo"
@@ -160,14 +162,11 @@ export default function Navbar({
               onClick={() => handleNavClick('presentation')}
               className="group flex shrink-0 items-center gap-2.5 focus:outline-none"
             >
-              <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/90 shadow-xs transition-transform duration-150 group-hover:scale-[1.03] dark:bg-white/95 dark:ring-white/20">
-                <img
-                  src={`${import.meta.env.BASE_URL}logo.png`}
-                  alt="Sift logo"
-                  className="h-full w-full translate-y-[17%] scale-[2.3] object-cover"
-                />
-              </span>
-              <span className="text-[17px] font-semibold tracking-tight text-[#0F172A] dark:text-white">
+              <SiftLogo
+                size={28}
+                className="transition-transform duration-150 group-hover:scale-[1.06]"
+              />
+              <span className="text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
                 Sift
               </span>
             </a>
