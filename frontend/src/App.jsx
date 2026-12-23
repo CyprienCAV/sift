@@ -1,6 +1,7 @@
 import { CheckCircle2, ShieldCheck, Usb } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api/client.js';
+import AutomationSection from './components/AutomationSection.jsx';
 import ContactsSection from './components/ContactsSection.jsx';
 import ConverterSection from './components/ConverterSection.jsx';
 import DownloadsSection from './components/DownloadsSection.jsx';
@@ -151,6 +152,11 @@ export default function App() {
           formatsRefreshKey={formatsRefreshKey}
           onOpenEngines={() => setEnginesModalOpen(true)}
           onRetryHealth={checkHealth}
+          onNotify={notify}
+          onConversionSuccess={handleConversionSuccess}
+        />
+        <AutomationSection
+          formatsRefreshKey={formatsRefreshKey}
           onNotify={notify}
           onConversionSuccess={handleConversionSuccess}
         />

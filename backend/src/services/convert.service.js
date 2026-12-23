@@ -22,6 +22,7 @@ import { isEngineInstalled } from './engines.service.js';
 import { convertImageWithDetails } from './image.converter.js';
 import { convertMedia } from './media.converter.js';
 import { mergeToSinglePdf, optimizePdf } from './pdf.converter.js';
+import { getCurrentPerformanceConfig } from './performance.service.js';
 
 export function createHttpError(status, message, extra = {}) {
   const err = new Error(message);
@@ -338,50 +339,62 @@ export async function convertUploadedFiles({
     };
   }
 
-  // Conversion individuelle de chaque fichier
-  const usedNames = new Set();
-  const convertedItems = [];
+  // Conversion individuelle de chaque fichier avec concurrence bornée selon le profil de performance
+  const perf = getCurrentPerformanceConfig();
+  const workerCount = Math.max(1, Math.min(perf.concurrency, preparedFiles.length));
+  const rawBuffers = new Array(preparedFiles.length);
+  let nextIndex = 0;
 
-  for (let i = 0; i < preparedFiles.length; i += 1) {
-    const file = preparedFiles[i];
-    const target = file.effectiveTarget;
-    let buffer;
+  async function runWorker() {
+    while (nextIndex < preparedFiles.length) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      const file = preparedFiles[idx];
+      const target = file.effectiveTarget;
 
-    if (file.inputExt === 'pdf') {
-      buffer = await optimizePdf(file.path, { stripMetadata: shouldStripMetadata });
-    } else if (file.category === 'image') {
-      const result = await convertImageWithDetails(file.path, target, {
-        inputExt: file.inputExt,
-        quality: parsedQuality,
-        maxWidth: parsedMaxWidth,
-        maxHeight: parsedMaxHeight,
-        stripMetadata: shouldStripMetadata,
-      });
-      buffer = result.buffer;
-    } else if (file.category === 'document') {
-      buffer = await convertDocument(file.path, file.inputExt, target, file.originalname);
-    } else if (file.category === 'data') {
-      buffer = await convertData(file.path, file.inputExt, target);
-    } else if (file.category === 'audio' || file.category === 'video') {
-      buffer = await convertMedia(file.path, target, {
-        quality: parsedQuality,
-        maxWidth: parsedMaxWidth,
-        maxHeight: parsedMaxHeight,
-        stripMetadata: shouldStripMetadata,
-      });
-    } else {
-      throw createHttpError(400, `Catégorie non supportée : ${file.category}`);
+      if (file.inputExt === 'pdf') {
+        rawBuffers[idx] = await optimizePdf(file.path, { stripMetadata: shouldStripMetadata });
+      } else if (file.category === 'image') {
+        const result = await convertImageWithDetails(file.path, target, {
+          inputExt: file.inputExt,
+          quality: parsedQuality,
+          maxWidth: parsedMaxWidth,
+          maxHeight: parsedMaxHeight,
+          stripMetadata: shouldStripMetadata,
+        });
+        rawBuffers[idx] = result.buffer;
+      } else if (file.category === 'document') {
+        rawBuffers[idx] = await convertDocument(file.path, file.inputExt, target, file.originalname);
+      } else if (file.category === 'data') {
+        rawBuffers[idx] = await convertData(file.path, file.inputExt, target);
+      } else if (file.category === 'audio' || file.category === 'video') {
+        rawBuffers[idx] = await convertMedia(file.path, target, {
+          quality: parsedQuality,
+          maxWidth: parsedMaxWidth,
+          maxHeight: parsedMaxHeight,
+          stripMetadata: shouldStripMetadata,
+          threads: perf.ffmpegThreads,
+        });
+      } else {
+        throw createHttpError(400, `Catégorie non supportée : ${file.category}`);
+      }
     }
+  }
 
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+
+  const usedNames = new Set();
+  const convertedItems = preparedFiles.map((file, i) => {
+    const target = file.effectiveTarget;
     const baseName = buildOutputBaseName(file.originalname, renamePattern, i, dateStr);
     const filename = makeUniqueFilename(baseName, target, usedNames);
 
-    convertedItems.push({
+    return {
       filename,
-      buffer,
+      buffer: rawBuffers[i],
       mimeType: OUTPUT_MIME_TYPES[target] || 'application/octet-stream',
-    });
-  }
+    };
+  });
 
   // Si plusieurs fichiers OU asZip=true -> regroupement dans un .zip
   if (convertedItems.length > 1 || shouldZip) {

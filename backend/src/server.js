@@ -6,14 +6,17 @@ import {
   DATABASE_PATH,
   ENGINES_DIR,
   FRONTEND_DIST_DIR,
+  IS_DESKTOP,
   IS_PORTABLE,
   PORT,
   PORTABLE_TEMP_ROOT,
+  RUNTIME_MODE,
   TEMP_DIR,
   TMP_DIR,
   UPLOADS_DIR,
 } from './config/env.js';
 import { closeDatabase, initDatabase } from './db/database.js';
+import { startActiveWatchers, stopAllWatchers } from './services/watchFolders.service.js';
 import { createApp } from './app.js';
 
 const PORTABLE_MAX_PORT = 3020;
@@ -65,15 +68,16 @@ function listenOnPort(app, port, host) {
 }
 
 async function startServerWithFallback(app, startPort) {
-  const host = IS_PORTABLE ? '127.0.0.1' : undefined;
-  const maxPort = IS_PORTABLE ? Math.max(startPort, PORTABLE_MAX_PORT) : startPort;
+  const useLocalFallback = IS_PORTABLE || IS_DESKTOP;
+  const host = useLocalFallback ? '127.0.0.1' : undefined;
+  const maxPort = useLocalFallback ? Math.max(startPort, PORTABLE_MAX_PORT) : startPort;
 
   for (let candidate = startPort; candidate <= maxPort; candidate += 1) {
     try {
       const server = await listenOnPort(app, candidate, host);
       return { server, port: candidate };
     } catch (err) {
-      if (err?.code === 'EADDRINUSE' && IS_PORTABLE && candidate < maxPort) {
+      if (err?.code === 'EADDRINUSE' && useLocalFallback && candidate < maxPort) {
         console.warn(`Port ${candidate} déjà occupé, tentative sur le port ${candidate + 1}...`);
         continue;
       }
@@ -96,13 +100,16 @@ function cleanupPortableTemp() {
 // Crée automatiquement les dossiers de travail nécessaires
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });
-if (IS_PORTABLE) {
+if (IS_PORTABLE || IS_DESKTOP) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(ENGINES_DIR, { recursive: true });
 }
 
-// Initialise SQLite (crée data/, les tables et les presets par défaut)
+// Initialise SQLite (crée data/, les tables, paramètres et modèles par défaut)
 initDatabase(DATABASE_PATH);
+
+// Démarre automatiquement les Watch Folders actifs (sauf si SIFT_DISABLE_WATCHERS=1)
+const startedWatchers = startActiveWatchers();
 
 let activePort = PORT;
 let activeServer = null;
@@ -112,6 +119,8 @@ function shutdown(reason) {
   if (isShuttingDown) return;
   isShuttingDown = true;
   console.log(`\nArrêt propre de Sift (${reason})...`);
+
+  stopAllWatchers();
 
   const finalize = () => {
     closeDatabase();
@@ -131,10 +140,11 @@ function shutdown(reason) {
 
 const app = createApp({
   isPortable: IS_PORTABLE,
+  mode: RUNTIME_MODE,
   frontendDistDir: FRONTEND_DIST_DIR,
   getRuntimeInfo: () => ({
     version: APP_VERSION,
-    mode: IS_PORTABLE ? 'portable' : 'standard',
+    mode: RUNTIME_MODE,
     port: activePort,
     dataDir: DATA_DIR,
     tempDir: TEMP_DIR,
@@ -147,16 +157,24 @@ const { server, port } = await startServerWithFallback(app, PORT);
 activeServer = server;
 activePort = port;
 
-const displayUrl = IS_PORTABLE
-  ? `http://127.0.0.1:${activePort}`
-  : `http://localhost:${activePort}`;
+const displayUrl =
+  IS_PORTABLE || IS_DESKTOP
+    ? `http://127.0.0.1:${activePort}`
+    : `http://localhost:${activePort}`;
 
-console.log(
-  `Sift ${IS_PORTABLE ? 'Portable (USB)' : 'backend'} démarré sur ${displayUrl}`,
-);
+const modeLabel = IS_PORTABLE
+  ? 'Portable (USB)'
+  : IS_DESKTOP
+    ? 'Desktop ++'
+    : 'backend';
+
+console.log(`Sift ${modeLabel} v${APP_VERSION} démarré sur ${displayUrl}`);
 console.log(`Base de données SQLite : ${DATABASE_PATH}`);
-if (IS_PORTABLE) {
-  console.log(`Dossier temporaire hôte : ${PORTABLE_TEMP_ROOT}`);
+if (startedWatchers > 0) {
+  console.log(`Dossiers surveillés actifs : ${startedWatchers}`);
+}
+if (IS_PORTABLE || IS_DESKTOP) {
+  console.log(`Dossier temporaire hôte : ${TEMP_DIR}`);
   console.log(`Dossier moteurs : ${ENGINES_DIR}`);
   if (FRONTEND_DIST_DIR) {
     console.log(`Interface web servie depuis : ${FRONTEND_DIST_DIR}`);

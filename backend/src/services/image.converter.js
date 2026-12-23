@@ -110,8 +110,142 @@ async function encodeIcoBuffer(sourceImage, maxWidth, maxHeight) {
   return Buffer.concat([header, directory, ...pngFrames.map((frame) => frame.buffer)]);
 }
 
+const REVERSE_8 = Uint8Array.from({ length: 256 }, (_, value) => {
+  let v = value;
+  let rev = 0;
+  for (let bit = 0; bit < 8; bit += 1) {
+    rev = (rev << 1) | (v & 1);
+    v >>= 1;
+  }
+  return rev;
+});
+
+class LsbBitWriter {
+  constructor(initialCapacity = 1024) {
+    this.buffer = Buffer.allocUnsafe(initialCapacity);
+    this.byteOffset = 0;
+    this.bitBuffer = 0;
+    this.bitCount = 0;
+  }
+
+  ensureCapacity(extraBytes) {
+    if (this.byteOffset + extraBytes <= this.buffer.length) return;
+    let nextSize = this.buffer.length * 2;
+    while (nextSize < this.byteOffset + extraBytes) {
+      nextSize *= 2;
+    }
+    const next = Buffer.allocUnsafe(nextSize);
+    this.buffer.copy(next, 0, 0, this.byteOffset);
+    this.buffer = next;
+  }
+
+  writeBits(value, count) {
+    this.bitBuffer |= (value & ((1 << count) - 1)) << this.bitCount;
+    this.bitCount += count;
+    while (this.bitCount >= 8) {
+      this.ensureCapacity(1);
+      this.buffer[this.byteOffset] = this.bitBuffer & 0xff;
+      this.byteOffset += 1;
+      this.bitBuffer >>>= 8;
+      this.bitCount -= 8;
+    }
+  }
+
+  finish() {
+    if (this.bitCount > 0) {
+      this.ensureCapacity(1);
+      this.buffer[this.byteOffset] = this.bitBuffer & 0xff;
+      this.byteOffset += 1;
+      this.bitBuffer = 0;
+      this.bitCount = 0;
+    }
+    return this.buffer.subarray(0, this.byteOffset);
+  }
+}
+
+function writeFixed8BitPrefixCode(writer, alphabetSize) {
+  // is_simple_code = 0 (normal code length code)
+  writer.writeBits(0, 1);
+  // num_code_lengths = 12 (stored as 12 - 4 = 8) so index 11 (code length symbol 8) is included
+  writer.writeBits(8, 4);
+  for (let i = 0; i < 11; i += 1) {
+    writer.writeBits(0, 3);
+  }
+  // Single non-zero code-length symbol: 8 -> code length 1 (decodes all symbols to 8-bit literals)
+  writer.writeBits(1, 3);
+
+  if (alphabetSize > 256) {
+    // use_max_symbol = 1, length_nbits = 3 (8-bit field), max_symbol - 2 = 254 -> 256 symbols
+    writer.writeBits(1, 1);
+    writer.writeBits(3, 3);
+    writer.writeBits(254, 8);
+  } else {
+    writer.writeBits(0, 1);
+  }
+}
+
 /**
- * Convertit une image vers un autre format (png, jpg, jpeg, bmp, tiff, ico, pdf)
+ * Encode une image Jimp en WebP (VP8L conforme RFC 9649) en JavaScript pur,
+ * sans aucune dépendance native C++ / node-gyp.
+ */
+function encodeWebpLosslessBuffer(image) {
+  const { width, height, data } = image.bitmap;
+  if (width < 1 || height < 1 || width > 16384 || height > 16384) {
+    const err = new Error('Dimensions hors limites pour le format WebP (max 16384x16384).');
+    err.status = 400;
+    throw err;
+  }
+
+  const writer = new LsbBitWriter(width * height * 4 + 64);
+
+  // En-tête VP8L : signature 0x2f, width-1 (14b), height-1 (14b), alpha=1 (1b), version=0 (3b)
+  writer.writeBits(0x2f, 8);
+  writer.writeBits(width - 1, 14);
+  writer.writeBits(height - 1, 14);
+  writer.writeBits(1, 1);
+  writer.writeBits(0, 3);
+
+  // Aucun transform (0), pas de color cache (0), pas de meta-prefix (0)
+  writer.writeBits(0, 1);
+  writer.writeBits(0, 1);
+  writer.writeBits(0, 1);
+
+  // 5 tables de préfixes : Green (280), Red (256), Blue (256), Alpha (256), Distance (simple 1 symbole)
+  writeFixed8BitPrefixCode(writer, 280);
+  writeFixed8BitPrefixCode(writer, 256);
+  writeFixed8BitPrefixCode(writer, 256);
+  writeFixed8BitPrefixCode(writer, 256);
+  // Distance simple code: is_simple=1, num_symbols-1=0, is_first_8bits=0, symbol0=0
+  writer.writeBits(1, 1);
+  writer.writeBits(0, 1);
+  writer.writeBits(0, 1);
+  writer.writeBits(0, 1);
+
+  // Flux pixels en ordre VP8L : Green, Red, Blue, Alpha
+  for (let i = 0; i < data.length; i += 4) {
+    writer.writeBits(REVERSE_8[data[i + 1]], 8); // G
+    writer.writeBits(REVERSE_8[data[i]], 8); // R
+    writer.writeBits(REVERSE_8[data[i + 2]], 8); // B
+    writer.writeBits(REVERSE_8[data[i + 3]], 8); // A
+  }
+
+  const vp8lPayload = writer.finish();
+  const padSize = vp8lPayload.length % 2;
+  const riffChunkSize = 4 + 8 + vp8lPayload.length + padSize;
+  const out = Buffer.alloc(8 + riffChunkSize);
+
+  out.write('RIFF', 0, 'ascii');
+  out.writeUInt32LE(riffChunkSize, 4);
+  out.write('WEBP', 8, 'ascii');
+  out.write('VP8L', 12, 'ascii');
+  out.writeUInt32LE(vp8lPayload.length, 16);
+  vp8lPayload.copy(out, 20);
+
+  return out;
+}
+
+/**
+ * Convertit une image vers un autre format (png, jpg, jpeg, bmp, tiff, webp, ico, pdf)
  * avec support du redimensionnement proportionnel (maxWidth/maxHeight),
  * de la compression (quality) et de la suppression des métadonnées EXIF/GPS (stripMetadata).
  */
@@ -151,6 +285,16 @@ export async function convertImageWithDetails(
       width: outWidth,
       height: outHeight,
       mimeType: FORMAT_TO_MIME[targetFormat] || 'application/octet-stream',
+    };
+  }
+
+  if (targetFormat === 'webp') {
+    const buffer = encodeWebpLosslessBuffer(image);
+    return {
+      buffer,
+      width: outWidth,
+      height: outHeight,
+      mimeType: 'image/webp',
     };
   }
 

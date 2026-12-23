@@ -8,7 +8,7 @@ export const BASE_CATEGORIES = {
     id: 'image',
     label: 'Images',
     inputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff'],
-    outputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'ico', 'pdf'],
+    outputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
   },
   document: {
     id: 'document',
@@ -47,12 +47,12 @@ export const CATEGORIES = {
 };
 
 export const BASE_COMPATIBILITY = {
-  // Images -> autres formats image (recompression incluse), ICO Windows/favicon + PDF
-  png: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'ico', 'pdf'],
-  jpg: ['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'ico', 'pdf'],
-  jpeg: ['jpeg', 'jpg', 'png', 'bmp', 'tiff', 'ico', 'pdf'],
-  bmp: ['bmp', 'png', 'jpg', 'jpeg', 'tiff', 'ico', 'pdf'],
-  tiff: ['tiff', 'png', 'jpg', 'jpeg', 'bmp', 'ico', 'pdf'],
+  // Images -> autres formats image (recompression incluse), WebP, ICO Windows/favicon + PDF
+  png: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
+  jpg: ['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
+  jpeg: ['jpeg', 'jpg', 'png', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
+  bmp: ['bmp', 'png', 'jpg', 'jpeg', 'tiff', 'webp', 'ico', 'pdf'],
+  tiff: ['tiff', 'png', 'jpg', 'jpeg', 'bmp', 'webp', 'ico', 'pdf'],
 
   // Texte & Documents -> txt, html, pdf ; PDF en entrée -> fusion / optimisation PDF
   txt: ['html', 'pdf', 'txt'],
@@ -132,6 +132,7 @@ export const OUTPUT_MIME_TYPES = {
   jpeg: 'image/jpeg',
   bmp: 'image/bmp',
   tiff: 'image/tiff',
+  webp: 'image/webp',
   ico: 'image/x-icon',
   pdf: 'application/pdf',
   txt: 'text/plain; charset=utf-8',

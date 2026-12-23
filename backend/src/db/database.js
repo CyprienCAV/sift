@@ -22,9 +22,39 @@ const DEFAULT_PRESETS = [
   },
 ];
 
+const DEFAULT_WORKFLOWS = [
+  {
+    name: 'Pack Web Ultra-Léger',
+    description:
+      'Redimensionne vos images (max 1920px), supprime les métadonnées EXIF, renomme par lot et exporte en WebP compressé dans une archive ZIP.',
+    target_format: 'webp',
+    quality: 80,
+    max_width: 1920,
+    max_height: null,
+    strip_metadata: 1,
+    rename_pattern: '{date}_{name}_{index}',
+    merge_pdf: 0,
+    as_zip: 1,
+  },
+  {
+    name: 'Dossier Admin PDF',
+    description:
+      'Fusionne vos images et documents PDF en un seul fichier PDF propre sans métadonnées, daté automatiquement.',
+    target_format: 'pdf',
+    quality: 85,
+    max_width: null,
+    max_height: null,
+    strip_metadata: 1,
+    rename_pattern: 'dossier_{date}',
+    merge_pdf: 1,
+    as_zip: 0,
+  },
+];
+
 /**
  * Initialise la base SQLite native (node:sqlite), crée les dossiers,
- * les tables (contacts, presets, history) et insère les presets par défaut si nécessaire.
+ * les tables (contacts, presets, history, app_settings, workflows, watch_folders, watch_logs)
+ * et insère les données par défaut si nécessaire.
  */
 export function initDatabase(dbPath = DATABASE_PATH) {
   if (dbInstance) {
@@ -70,12 +100,71 @@ export function initDatabase(dbPath = DATABASE_PATH) {
       as_zip INTEGER NOT NULL DEFAULT 0 CHECK (as_zip IN (0, 1)),
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS workflows (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      target_format TEXT NOT NULL,
+      quality INTEGER NOT NULL DEFAULT 80 CHECK (quality >= 10 AND quality <= 100),
+      max_width INTEGER DEFAULT NULL,
+      max_height INTEGER DEFAULT NULL,
+      strip_metadata INTEGER NOT NULL DEFAULT 1 CHECK (strip_metadata IN (0, 1)),
+      rename_pattern TEXT NOT NULL DEFAULT '',
+      merge_pdf INTEGER NOT NULL DEFAULT 0 CHECK (merge_pdf IN (0, 1)),
+      as_zip INTEGER NOT NULL DEFAULT 0 CHECK (as_zip IN (0, 1)),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS watch_folders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      source_dir TEXT NOT NULL,
+      output_dir TEXT NOT NULL,
+      workflow_id INTEGER DEFAULT NULL REFERENCES workflows(id) ON DELETE SET NULL,
+      target_format TEXT NOT NULL DEFAULT 'same',
+      quality INTEGER NOT NULL DEFAULT 80 CHECK (quality >= 10 AND quality <= 100),
+      strip_metadata INTEGER NOT NULL DEFAULT 1 CHECK (strip_metadata IN (0, 1)),
+      rename_pattern TEXT NOT NULL DEFAULT '',
+      delete_source INTEGER NOT NULL DEFAULT 0 CHECK (delete_source IN (0, 1)),
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+      processed_count INTEGER NOT NULL DEFAULT 0,
+      last_run_at TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS watch_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      watch_folder_id INTEGER DEFAULT NULL REFERENCES watch_folders(id) ON DELETE SET NULL,
+      folder_name TEXT NOT NULL,
+      source_file TEXT NOT NULL,
+      output_file TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK (status IN ('success', 'error')),
+      message TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
+  seedDefaultSettings(db);
   seedDefaultPresets(db);
+  seedDefaultWorkflows(db);
 
   dbInstance = db;
   return dbInstance;
+}
+
+function seedDefaultSettings(db) {
+  db.prepare(
+    `INSERT OR IGNORE INTO app_settings (key, value, updated_at)
+     VALUES ('performance_profile', 'normal', datetime('now'))`,
+  ).run();
 }
 
 function seedDefaultPresets(db) {
@@ -100,11 +189,62 @@ function seedDefaultPresets(db) {
   }
 }
 
+function seedDefaultWorkflows(db) {
+  const row = db.prepare('SELECT COUNT(*) AS count FROM workflows').get();
+  const count = Number(row?.count ?? 0);
+
+  if (count === 0) {
+    const insertStmt = db.prepare(`
+      INSERT INTO workflows (
+        name, description, target_format, quality, max_width, max_height,
+        strip_metadata, rename_pattern, merge_pdf, as_zip
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    for (const wf of DEFAULT_WORKFLOWS) {
+      insertStmt.run(
+        wf.name,
+        wf.description,
+        wf.target_format,
+        wf.quality,
+        wf.max_width,
+        wf.max_height,
+        wf.strip_metadata,
+        wf.rename_pattern,
+        wf.merge_pdf,
+        wf.as_zip,
+      );
+    }
+  }
+}
+
 export function getDb() {
   if (!dbInstance) {
     return initDatabase();
   }
   return dbInstance;
+}
+
+export function isDatabaseInitialized() {
+  return Boolean(dbInstance);
+}
+
+export function getSetting(key, fallback = null) {
+  const db = getDb();
+  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+
+export function setSetting(key, value) {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO app_settings (key, value, updated_at)
+     VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET
+       value = excluded.value,
+       updated_at = datetime('now')`,
+  ).run(key, String(value));
+  return String(value);
 }
 
 export function recordConversionHistory({
@@ -135,6 +275,33 @@ export function recordConversionHistory({
       safeOutput,
       savedBytes,
       asZip ? 1 : 0,
+    );
+
+  return Number(result.lastInsertRowid);
+}
+
+export function recordWatchLog({
+  watchFolderId = null,
+  folderName,
+  sourceFile,
+  outputFile = '',
+  status,
+  message = '',
+}) {
+  const db = getDb();
+  const result = db
+    .prepare(
+      `INSERT INTO watch_logs (
+        watch_folder_id, folder_name, source_file, output_file, status, message
+      ) VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      watchFolderId ?? null,
+      String(folderName || ''),
+      String(sourceFile || ''),
+      String(outputFile || ''),
+      status === 'error' ? 'error' : 'success',
+      String(message || ''),
     );
 
   return Number(result.lastInsertRowid);
