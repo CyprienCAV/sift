@@ -3,15 +3,19 @@ import {
   Archive,
   ArrowRight,
   Clock,
+  Download,
   Files,
   HardDrive,
   History,
   RefreshCw,
+  Search,
   Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'motion/react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
 
 const EMPTY_STATS = {
   totalConversions: 0,
@@ -52,8 +56,55 @@ function computeSavedPercent(originalSize, savedBytes) {
   return Number(((savedBytes / originalSize) * 100).toFixed(1));
 }
 
-export default function HistorySection({ refreshKey, onNotify }) {
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportHistoryAsJson(rows) {
+  const payload = JSON.stringify(rows, null, 2);
+  downloadBlob(
+    new Blob([payload], { type: 'application/json;charset=utf-8' }),
+    `sift-history-${new Date().toISOString().slice(0, 10)}.json`,
+  );
+}
+
+function exportHistoryAsCsv(rows) {
+  const headers = [
+    'id',
+    'created_at',
+    'file_count',
+    'source_formats',
+    'target_format',
+    'original_size',
+    'output_size',
+    'saved_bytes',
+    'as_zip',
+  ];
+  const escape = (val) => {
+    const str = String(val ?? '');
+    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  };
+  const lines = [
+    headers.join(','),
+    ...rows.map((row) => headers.map((h) => escape(row[h])).join(',')),
+  ];
+  downloadBlob(
+    new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }),
+    `sift-history-${new Date().toISOString().slice(0, 10)}.csv`,
+  );
+}
+
+export default function HistorySection({ shellMode = 'web', refreshKey, onNotify }) {
+  const isDesktopShell = shellMode === 'desktop';
   const { lang, t } = useLanguage();
+  const { isCompact } = usePreferences();
 
   const [entries, setEntries] = useState([]);
   const [stats, setStats] = useState(EMPTY_STATS);
@@ -61,6 +112,9 @@ export default function HistorySection({ refreshKey, onNotify }) {
   const [refreshing, setRefreshing] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [exportFilter, setExportFilter] = useState('all'); // 'all' | 'zip' | 'single'
 
   const reloadNow = useCallback(async () => {
     setRefreshing(true);
@@ -87,9 +141,7 @@ export default function HistorySection({ refreshKey, onNotify }) {
         if (Array.isArray(historyData)) setEntries(historyData);
         if (statsData && typeof statsData === 'object') setStats(statsData);
       })
-      .catch(() => {
-        // Silencieux si backend hors ligne
-      })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -98,6 +150,23 @@ export default function HistorySection({ refreshKey, onNotify }) {
       cancelled = true;
     };
   }, [refreshKey]);
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return entries.filter((entry) => {
+      if (exportFilter === 'zip' && !entry.as_zip) return false;
+      if (exportFilter === 'single' && entry.as_zip) return false;
+      if (!q) return true;
+      const hay = [
+        entry.source_formats,
+        entry.target_format,
+        formatDate(entry.created_at, lang),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [entries, exportFilter, searchQuery, lang]);
 
   const handleDeleteEntry = async (id) => {
     setDeletingId(id);
@@ -146,24 +215,246 @@ export default function HistorySection({ refreshKey, onNotify }) {
     },
   ];
 
-  return (
-    <section
-      id="history"
-      className="border-b border-slate-200/70 bg-white py-20 sm:py-24 dark:border-slate-800/70 dark:bg-[#0B1120]"
+  const renderTableCard = (desktopFill = false) => (
+    <div
+      className={`overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
+        desktopFill ? 'flex min-h-0 flex-1 flex-col' : 'mt-6'
+      }`}
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* En-tête de section */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#2563EB] dark:text-blue-400">
-              {t('history.sectionTag')}
-            </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-3xl dark:text-white">
-              {t('history.title')}
+      {/* Barre de recherche + filtres + export CSV/JSON */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] max-w-xs flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              id="history-search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('history.searchPlaceholder')}
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] py-1.5 pr-3 pl-8 text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-0.5 text-[11px]">
+            {[
+              { id: 'all', label: t('history.filterAll') },
+              { id: 'zip', label: 'ZIP' },
+              { id: 'single', label: t('presets.singleBadge') },
+            ].map((f) => {
+              const active = exportFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setExportFilter(f.id)}
+                  className={`rounded-md px-2 py-1 font-medium transition-colors ${
+                    active
+                      ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {entries.length > 0 && (
+            <>
+              <button
+                id="history-export-csv"
+                type="button"
+                onClick={() => {
+                  exportHistoryAsCsv(filteredEntries);
+                  onNotify?.({ type: 'info', message: t('history.exportedCsvToast') });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Download className="h-3 w-3" />
+                <span>CSV</span>
+              </button>
+              <button
+                id="history-export-json"
+                type="button"
+                onClick={() => {
+                  exportHistoryAsJson(filteredEntries);
+                  onNotify?.({ type: 'info', message: t('history.exportedJsonToast') });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Download className="h-3 w-3" />
+                <span>JSON</span>
+              </button>
+            </>
+          )}
+          <span className="ml-1 font-mono text-xs text-[var(--text-muted)] tabular-nums">
+            {filteredEntries.length}
+          </span>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="space-y-2.5 p-5">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-11 animate-pulse rounded-xl bg-[var(--bg-subtle)]" />
+          ))}
+        </div>
+      ) : filteredEntries.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center text-sm text-[var(--text-muted)]">
+          <History className="mb-2 h-6 w-6 opacity-40" />
+          <p>{entries.length === 0 ? t('history.empty') : t('history.noSearchResults')}</p>
+        </div>
+      ) : (
+        <div className={`sift-scroll overflow-auto ${desktopFill ? 'min-h-0 flex-1' : ''}`}>
+          <table className="w-full min-w-[660px] border-collapse text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-[var(--bg-panel)]">
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <th className="px-4 py-2.5">{t('history.colDate')}</th>
+                <th className="px-4 py-2.5">{t('history.colFiles')}</th>
+                <th className="px-4 py-2.5">{t('history.colFormats')}</th>
+                <th className="px-4 py-2.5">{t('history.colSize')}</th>
+                <th className="px-4 py-2.5">{t('history.colGain')}</th>
+                <th className="px-4 py-2.5">{t('history.colExport')}</th>
+                <th className="px-4 py-2.5 text-right">{t('history.colAction')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {filteredEntries.map((entry) => {
+                const sourceList = String(entry.source_formats || '')
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const pct = computeSavedPercent(entry.original_size, entry.saved_bytes);
+                const isPositive = entry.saved_bytes > 0;
+                const isNegative = entry.saved_bytes < 0;
+                const cellPy = isCompact ? 'py-2' : 'py-3';
+
+                return (
+                  <tr
+                    key={entry.id}
+                    id={`history-row-${entry.id}`}
+                    className="transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.025]"
+                  >
+                    <td
+                      className={`whitespace-nowrap px-4 ${cellPy} text-xs text-[var(--text-muted)] tabular-nums`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 opacity-70" />
+                        {formatDate(entry.created_at, lang)}
+                      </span>
+                    </td>
+
+                    <td
+                      className={`whitespace-nowrap px-4 ${cellPy} font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums`}
+                    >
+                      {entry.file_count === 1
+                        ? t('converter.fileCountOne')
+                        : t('converter.fileCountMany', { count: entry.file_count })}
+                    </td>
+
+                    <td className={`whitespace-nowrap px-4 ${cellPy}`}>
+                      <div className="inline-flex items-center gap-1.5">
+                        <div className="flex flex-wrap gap-1">
+                          {sourceList.map((ext) => (
+                            <span
+                              key={ext}
+                              className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[var(--text-secondary)]"
+                            >
+                              .{ext}
+                            </span>
+                          ))}
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                        <span
+                          className="rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          {entry.target_format === 'same'
+                            ? t('presets.sameFormatBadge')
+                            : `.${entry.target_format}`}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td
+                      className={`whitespace-nowrap px-4 ${cellPy} font-mono text-xs text-[var(--text-secondary)] tabular-nums`}
+                    >
+                      <span>{formatBytes(entry.original_size, lang)}</span>
+                      <span className="mx-1.5 text-[var(--text-muted)]">→</span>
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {formatBytes(entry.output_size, lang)}
+                      </span>
+                    </td>
+
+                    <td className={`whitespace-nowrap px-4 ${cellPy}`}>
+                      <span
+                        className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                          isPositive
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                            : isNegative
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {isPositive ? `-${pct}%` : isNegative ? `+${Math.abs(pct)}%` : '0%'}
+                      </span>
+                    </td>
+
+                    <td className={`whitespace-nowrap px-4 ${cellPy}`}>
+                      {entry.as_zip ? (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+                          <Archive className="h-3 w-3" style={{ color: 'var(--accent)' }} />
+                          ZIP
+                        </span>
+                      ) : (
+                        <span className="text-xs text-[var(--text-muted)]">
+                          {t('presets.singleBadge')}
+                        </span>
+                      )}
+                    </td>
+
+                    <td className={`whitespace-nowrap px-4 ${cellPy} text-right`}>
+                      <button
+                        id={`history-delete-${entry.id}`}
+                        type="button"
+                        disabled={deletingId === entry.id}
+                        onClick={() => handleDeleteEntry(entry.id)}
+                        aria-label={t('history.deleteEntry')}
+                        className="inline-flex items-center rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+
+  // =========================================================================
+  // VUE DESKTOP PLEIN ÉCRAN (KPIs compacts animés + table scrollable interne)
+  // =========================================================================
+  if (isDesktopShell) {
+    return (
+      <section
+        id="history"
+        className={`flex h-full min-h-0 w-full flex-col gap-3.5 overflow-hidden ${
+          isCompact ? 'p-3' : 'p-5'
+        }`}
+      >
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+              {t('shell.nav.history')}
             </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-400">
-              {t('history.subtitle')}
-            </p>
+            <p className="text-xs text-[var(--text-muted)]">{t('history.subtitle')}</p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -172,7 +463,7 @@ export default function HistorySection({ refreshKey, onNotify }) {
               type="button"
               onClick={reloadNow}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>{t('history.refresh')}</span>
@@ -185,14 +476,14 @@ export default function HistorySection({ refreshKey, onNotify }) {
                     id="history-confirm-clear-btn"
                     type="button"
                     onClick={handleClearAll}
-                    className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700"
+                    className="rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
                   >
                     {t('history.confirmClear')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmClearAll(false)}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
                   >
                     {t('history.cancel')}
                   </button>
@@ -202,7 +493,7 @@ export default function HistorySection({ refreshKey, onNotify }) {
                   id="history-clear-all-btn"
                   type="button"
                   onClick={() => setConfirmClearAll(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-red-500/30 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-red-500/35 hover:bg-red-500/10 hover:text-red-500"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>{t('history.clearAll')}</span>
@@ -211,7 +502,119 @@ export default function HistorySection({ refreshKey, onNotify }) {
           </div>
         </div>
 
-        {/* 3 Cartes KPI */}
+        {/* 3 Cartes KPI compactes animées */}
+        <div className="grid shrink-0 gap-3 sm:grid-cols-3">
+          {kpiCards.map((card, idx) => {
+            const Icon = card.icon;
+            return (
+              <motion.div
+                key={card.id}
+                id={card.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.04, duration: 0.2 }}
+                className={`flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
+                  isCompact ? 'p-3.5' : 'p-4'
+                }`}
+              >
+                <div>
+                  <p className="text-[11px] font-medium text-[var(--text-muted)]">{card.label}</p>
+                  <p
+                    className={`mt-1 font-mono text-xl font-bold tracking-tight tabular-nums ${
+                      card.highlight
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {card.value}
+                  </p>
+                </div>
+                <div
+                  className="flex h-9 w-9 items-center justify-center rounded-xl"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <Icon className="h-4 w-4" />
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        {renderTableCard(true)}
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // VUE WEB CLASSIQUE
+  // =========================================================================
+  return (
+    <section
+      id="history"
+      className="border-b border-[var(--border-subtle)] bg-[var(--bg-app)] py-20 sm:py-24"
+    >
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl">
+            <p
+              className="text-xs font-semibold uppercase tracking-[0.16em]"
+              style={{ color: 'var(--accent)' }}
+            >
+              {t('history.sectionTag')}
+            </p>
+            <h2 className="mt-2 text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)] sm:text-3xl">
+              {t('history.title')}
+            </h2>
+            <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+              {t('history.subtitle')}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              id="history-refresh-btn"
+              type="button"
+              onClick={reloadNow}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>{t('history.refresh')}</span>
+            </button>
+
+            {entries.length > 0 &&
+              (confirmClearAll ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    id="history-confirm-clear-btn"
+                    type="button"
+                    onClick={handleClearAll}
+                    className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                  >
+                    {t('history.confirmClear')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)]"
+                  >
+                    {t('history.cancel')}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  id="history-clear-all-btn"
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-red-500/35 hover:bg-red-500/10 hover:text-red-500"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{t('history.clearAll')}</span>
+                </button>
+              ))}
+          </div>
+        </div>
+
         <div className="mt-8 grid gap-4 sm:grid-cols-3">
           {kpiCards.map((card) => {
             const Icon = card.icon;
@@ -219,23 +622,24 @@ export default function HistorySection({ refreshKey, onNotify }) {
               <div
                 key={card.id}
                 id={card.id}
-                className="flex items-center justify-between rounded-2xl border border-slate-200/85 bg-slate-50/60 p-5 dark:border-slate-800 dark:bg-slate-900/60"
+                className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
               >
                 <div>
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    {card.label}
-                  </p>
+                  <p className="text-xs font-medium text-[var(--text-muted)]">{card.label}</p>
                   <p
                     className={`mt-1.5 font-mono text-2xl font-bold tracking-tight tabular-nums ${
                       card.highlight
                         ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-[#0F172A] dark:text-white'
+                        : 'text-[var(--text-primary)]'
                     }`}
                   >
                     {card.value}
                   </p>
                 </div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#2563EB] shadow-2xs ring-1 ring-slate-200/80 dark:bg-slate-800 dark:text-blue-400 dark:ring-slate-700">
+                <div
+                  className="flex h-11 w-11 items-center justify-center rounded-xl"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
                   <Icon className="h-5 w-5" />
                 </div>
               </div>
@@ -243,156 +647,7 @@ export default function HistorySection({ refreshKey, onNotify }) {
           })}
         </div>
 
-        {/* Tableau / Liste des conversions récentes */}
-        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900/80">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-[#2563EB] dark:text-blue-400" />
-              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
-                {t('history.recentTitle')}
-              </h3>
-            </div>
-            <span className="font-mono text-xs text-slate-400 tabular-nums dark:text-slate-500">
-              {entries.length}
-            </span>
-          </div>
-
-          {loading ? (
-            <div className="space-y-2.5 p-5">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-12 animate-pulse rounded-xl bg-slate-50 dark:bg-slate-800/40"
-                />
-              ))}
-            </div>
-          ) : entries.length === 0 ? (
-            <div className="px-6 py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-              {t('history.empty')}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
-                    <th className="px-5 py-3">{t('history.colDate')}</th>
-                    <th className="px-4 py-3">{t('history.colFiles')}</th>
-                    <th className="px-4 py-3">{t('history.colFormats')}</th>
-                    <th className="px-4 py-3">{t('history.colSize')}</th>
-                    <th className="px-4 py-3">{t('history.colGain')}</th>
-                    <th className="px-4 py-3">{t('history.colExport')}</th>
-                    <th className="px-5 py-3 text-right">{t('history.colAction')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {entries.map((entry) => {
-                    const sourceList = String(entry.source_formats || '')
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean);
-                    const pct = computeSavedPercent(entry.original_size, entry.saved_bytes);
-                    const isPositive = entry.saved_bytes > 0;
-                    const isNegative = entry.saved_bytes < 0;
-
-                    return (
-                      <tr
-                        key={entry.id}
-                        id={`history-row-${entry.id}`}
-                        className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/35"
-                      >
-                        <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock className="h-3.5 w-3.5 opacity-70" />
-                            {formatDate(entry.created_at, lang)}
-                          </span>
-                        </td>
-
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs font-semibold text-[#0F172A] tabular-nums dark:text-slate-100">
-                          {entry.file_count === 1
-                            ? t('converter.fileCountOne')
-                            : t('converter.fileCountMany', { count: entry.file_count })}
-                        </td>
-
-                        <td className="whitespace-nowrap px-4 py-3.5">
-                          <div className="inline-flex items-center gap-1.5">
-                            <div className="flex flex-wrap gap-1">
-                              {sourceList.map((ext) => (
-                                <span
-                                  key={ext}
-                                  className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                >
-                                  .{ext}
-                                </span>
-                              ))}
-                            </div>
-                            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                            <span className="rounded-md bg-[#2563EB]/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#2563EB] dark:bg-blue-500/20 dark:text-blue-300">
-                              {entry.target_format === 'same'
-                                ? t('presets.sameFormatBadge')
-                                : `.${entry.target_format}`}
-                            </span>
-                          </div>
-                        </td>
-
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-slate-600 tabular-nums dark:text-slate-300">
-                          <span>{formatBytes(entry.original_size, lang)}</span>
-                          <span className="mx-1.5 text-slate-400">→</span>
-                          <span className="font-semibold text-[#0F172A] dark:text-white">
-                            {formatBytes(entry.output_size, lang)}
-                          </span>
-                        </td>
-
-                        <td className="whitespace-nowrap px-4 py-3.5">
-                          <span
-                            className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
-                              isPositive
-                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                                : isNegative
-                                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
-                                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                            }`}
-                          >
-                            {isPositive
-                              ? `-${pct}%`
-                              : isNegative
-                                ? `+${Math.abs(pct)}%`
-                                : '0%'}
-                          </span>
-                        </td>
-
-                        <td className="whitespace-nowrap px-4 py-3.5">
-                          {entry.as_zip ? (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                              <Archive className="h-3 w-3 text-[#2563EB] dark:text-blue-400" />
-                              ZIP
-                            </span>
-                          ) : (
-                            <span className="text-xs text-slate-400 dark:text-slate-500">
-                              {t('presets.singleBadge')}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                          <button
-                            id={`history-delete-${entry.id}`}
-                            type="button"
-                            disabled={deletingId === entry.id}
-                            onClick={() => handleDeleteEntry(entry.id)}
-                            aria-label={t('history.deleteEntry')}
-                            className="inline-flex items-center rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        {renderTableCard(false)}
       </div>
     </section>
   );

@@ -8,32 +8,64 @@
       name="description"
       content="Sift convertit vos images, documents et données structurées en lot, rapidement et localement, sans compromis sur la confidentialité."
     />
-    <link rel="icon" type="image/png" href="%BASE_URL%logo.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="alternate icon" type="image/png" href="%BASE_URL%logo.png" />
     <script>
       (function () {
         try {
-          var stored = localStorage.getItem('sift-theme');
+          var accents = {
+            blue: {
+              dark: ['#3B82F6', '#2563EB', '#1D4ED8', '#22D3EE', 'rgba(59,130,246,0.14)', 'rgba(59,130,246,0.36)'],
+              light: ['#2563EB', '#1D4ED8', '#1E40AF', '#06B6D4', 'rgba(37,99,235,0.10)', 'rgba(37,99,235,0.28)']
+            },
+            cyan: {
+              dark: ['#06B6D4', '#0891B2', '#0E7490', '#38BDF8', 'rgba(6,182,212,0.15)', 'rgba(6,182,212,0.36)'],
+              light: ['#0891B2', '#0E7490', '#155E75', '#22D3EE', 'rgba(8,145,178,0.10)', 'rgba(8,145,178,0.28)']
+            },
+            amber: {
+              dark: ['#F59E0B', '#D97706', '#B45309', '#FCD34D', 'rgba(245,158,11,0.15)', 'rgba(245,158,11,0.36)'],
+              light: ['#D97706', '#B45309', '#92400E', '#F59E0B', 'rgba(217,119,6,0.11)', 'rgba(217,119,6,0.28)']
+            },
+            emerald: {
+              dark: ['#10B981', '#059669', '#047857', '#34D399', 'rgba(16,185,129,0.15)', 'rgba(16,185,129,0.36)'],
+              light: ['#059669', '#047857', '#065F46', '#10B981', 'rgba(5,150,105,0.10)', 'rgba(5,150,105,0.28)']
+            },
+            violet: {
+              dark: ['#8B5CF6', '#7C3AED', '#6D28D9', '#C084FC', 'rgba(139,92,246,0.16)', 'rgba(139,92,246,0.36)'],
+              light: ['#7C3AED', '#6D28D9', '#5B21B6', '#A855F7', 'rgba(124,58,237,0.10)', 'rgba(124,58,237,0.28)']
+            }
+          };
+
+          var rawPrefs = localStorage.getItem('sift-preferences-v1');
+          var prefs = rawPrefs ? JSON.parse(rawPrefs) : null;
           var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (stored === 'dark' || (!stored && prefersDark)) {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
+          var themeMode = prefs && prefs.themeMode ? prefs.themeMode : (localStorage.getItem('sift-theme') || 'system');
+          var isDark = themeMode === 'dark' || (themeMode === 'system' && prefersDark);
+
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+
+          var accentKey = prefs && accents[prefs.accent] ? prefs.accent : 'blue';
+          var tone = accents[accentKey][isDark ? 'dark' : 'light'];
+          root.dataset.accent = accentKey;
+          root.dataset.density = (prefs && prefs.density === 'compact') ? 'compact' : 'comfortable';
+          root.dataset.animations = (prefs && prefs.animations === 'reduced') ? 'reduced' : 'enabled';
+          root.style.setProperty('--accent', tone[0]);
+          root.style.setProperty('--accent-hover', tone[1]);
+          root.style.setProperty('--accent-deep', tone[2]);
+          root.style.setProperty('--accent-end', tone[3]);
+          root.style.setProperty('--accent-soft', tone[4]);
+          root.style.setProperty('--accent-ring', tone[5]);
+
           var storedLang = localStorage.getItem('sift-lang');
           if (storedLang === 'en' || storedLang === 'fr') {
-            document.documentElement.lang = storedLang;
+            root.lang = storedLang;
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="bg-white text-[#0F172A] antialiased selection:bg-[#2563EB]/15 selection:text-[#2563EB] dark:bg-[#0B1120] dark:text-slate-100">
+  <body class="bg-[var(--bg-app)] text-[var(--text-primary)] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

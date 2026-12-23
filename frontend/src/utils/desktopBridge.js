@@ -4,6 +4,11 @@
  * Docker ou l'édition USB Portable.
  */
 
+export function hasTauriRuntime() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.__TAURI_INTERNALS__);
+}
+
 export function isTauriDesktop() {
   if (typeof window === 'undefined') return false;
   return Boolean(window.__TAURI_INTERNALS__ || window.__SIFT_DESKTOP__);

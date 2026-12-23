@@ -24,15 +24,18 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FALLBACK_FORMATS, IS_STANDALONE, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import { usePreferences } from '../context/PreferencesContext.jsx';
 import {
   getContextMenuStatus,
   isTauriDesktop,
   pickFolder,
   setContextMenuEnabled,
 } from '../utils/desktopBridge.js';
+import ToggleSwitch from './ToggleSwitch.jsx';
 
 const PROFILE_KEYS = ['eco', 'normal', 'turbo'];
 
@@ -130,20 +133,25 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
       id="workflow-modal"
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs dark:bg-black/75"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget && !saving) onClose?.();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-lg animate-sift-in overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.16 }}
+        className="sift-scroll max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] p-6 shadow-2xl"
+      >
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-[#0F172A] dark:text-white">
+          <h3 className="text-base font-bold text-[var(--text-primary)]">
             {editingWorkflow ? t('automation.workflowModalEdit') : t('automation.workflowModalCreate')}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
           >
             <X className="h-4 w-4" />
           </button>
@@ -151,7 +159,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {error && (
-            <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+            <div className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-300">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -160,7 +168,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
           <div>
             <label
               htmlFor="wf-name"
-              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('automation.fieldName')}
             </label>
@@ -171,14 +179,14 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('automation.fieldNamePlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#0F172A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
           </div>
 
           <div>
             <label
               htmlFor="wf-desc"
-              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('automation.fieldDesc')}
             </label>
@@ -188,7 +196,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t('automation.fieldDescPlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#0F172A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
           </div>
 
@@ -196,7 +204,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
             <div>
               <label
                 htmlFor="wf-format"
-                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
               >
                 {t('automation.fieldFormat')}
               </label>
@@ -204,7 +212,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
                 id="wf-format"
                 value={targetFormat}
                 onChange={(e) => setTargetFormat(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               >
                 <option value="same">{t('presets.sameFormatOption')}</option>
                 {outputFormats.map((fmt) => (
@@ -216,9 +224,11 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
             </div>
 
             <div>
-              <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <div className="mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
                 <label htmlFor="wf-quality">{t('automation.fieldQuality')}</label>
-                <span className="font-mono text-[#2563EB] dark:text-blue-400">{quality}%</span>
+                <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                  {quality}%
+                </span>
               </div>
               <input
                 id="wf-quality"
@@ -228,7 +238,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
                 step={5}
                 value={quality}
                 onChange={(e) => setQuality(Number(e.target.value))}
-                className="sift-range mt-2 w-full bg-slate-200 dark:bg-slate-800"
+                className="sift-range mt-2 w-full bg-[var(--bg-subtle)]"
               />
             </div>
           </div>
@@ -237,7 +247,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
             <div>
               <label
                 htmlFor="wf-max-w"
-                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
               >
                 {t('automation.fieldMaxWidth')}
               </label>
@@ -249,13 +259,13 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
                 value={maxWidth}
                 onChange={(e) => setMaxWidth(e.target.value)}
                 placeholder="1920"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
             </div>
             <div>
               <label
                 htmlFor="wf-max-h"
-                className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
               >
                 {t('automation.fieldMaxHeight')}
               </label>
@@ -267,7 +277,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
                 value={maxHeight}
                 onChange={(e) => setMaxHeight(e.target.value)}
                 placeholder="1080"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
             </div>
           </div>
@@ -276,7 +286,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
             <div className="mb-1 flex items-center justify-between gap-2">
               <label
                 htmlFor="wf-rename"
-                className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                className="text-xs font-semibold text-[var(--text-secondary)]"
               >
                 {t('automation.fieldRenamePattern')}
               </label>
@@ -286,7 +296,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
                     key={tok}
                     type="button"
                     onClick={() => insertToken(tok)}
-                    className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:border-[#2563EB] hover:text-[#2563EB] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                   >
                     +{tok}
                   </button>
@@ -299,38 +309,38 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
               value={renamePattern}
               onChange={(e) => setRenamePattern(e.target.value)}
               placeholder="{date}_{name}_{index}"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-sm text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2 font-mono text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
           </div>
 
-          <div className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
-            <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
+          <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]">
+            <div className="flex items-center justify-between px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)]">
               <span>{t('automation.fieldStripMetadata')}</span>
-              <input
-                type="checkbox"
+              <ToggleSwitch
+                size="sm"
                 checked={stripMetadata}
-                onChange={(e) => setStripMetadata(e.target.checked)}
-                className="h-4 w-4 accent-[#2563EB]"
+                ariaLabel={t('automation.fieldStripMetadata')}
+                onChange={setStripMetadata}
               />
-            </label>
-            <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
+            </div>
+            <div className="flex items-center justify-between px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)]">
               <span>{t('automation.fieldMergePdf')}</span>
-              <input
-                type="checkbox"
+              <ToggleSwitch
+                size="sm"
                 checked={mergePdf}
-                onChange={(e) => setMergePdf(e.target.checked)}
-                className="h-4 w-4 accent-[#2563EB]"
+                ariaLabel={t('automation.fieldMergePdf')}
+                onChange={setMergePdf}
               />
-            </label>
-            <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
+            </div>
+            <div className="flex items-center justify-between px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)]">
               <span>{t('automation.fieldAsZip')}</span>
-              <input
-                type="checkbox"
+              <ToggleSwitch
+                size="sm"
                 checked={asZip}
-                onChange={(e) => setAsZip(e.target.checked)}
-                className="h-4 w-4 accent-[#2563EB]"
+                ariaLabel={t('automation.fieldAsZip')}
+                onChange={setAsZip}
               />
-            </label>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
@@ -338,7 +348,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)]"
             >
               {t('automation.cancel')}
             </button>
@@ -346,7 +356,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
               id="wf-submit-btn"
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+              className="sift-btn-accent inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
             >
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>
@@ -359,7 +369,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -431,20 +441,25 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
       id="watch-folder-modal"
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/55 p-4 backdrop-blur-xs dark:bg-black/75"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget && !saving) onClose?.();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-lg animate-sift-in overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.16 }}
+        className="sift-scroll max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] p-6 shadow-2xl"
+      >
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-[#0F172A] dark:text-white">
+          <h3 className="text-base font-bold text-[var(--text-primary)]">
             {editingFolder ? t('automation.watchModalEdit') : t('automation.watchModalCreate')}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
           >
             <X className="h-4 w-4" />
           </button>
@@ -454,7 +469,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
           {error && (
             <div
               id="watch-folder-modal-error"
-              className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+              className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-300"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
@@ -464,7 +479,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
           <div>
             <label
               htmlFor="watch-name"
-              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('automation.fieldFolderName')}
             </label>
@@ -475,14 +490,14 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('automation.fieldFolderNamePlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
           </div>
 
           <div>
             <label
               htmlFor="watch-source-dir"
-              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('automation.fieldSourceDir')}
             </label>
@@ -494,16 +509,16 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
                 value={sourceDir}
                 onChange={(e) => setSourceDir(e.target.value)}
                 placeholder={t('automation.fieldSourceDirPlaceholder')}
-                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
               {desktopNative && (
                 <button
                   id="watch-browse-source-btn"
                   type="button"
                   onClick={() => handleBrowseFolder(setSourceDir)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-hover)]"
                 >
-                  <FolderSearch className="h-3.5 w-3.5 text-[#2563EB] dark:text-blue-400" />
+                  <FolderSearch className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
                   <span>{t('automation.browseFolder')}</span>
                 </button>
               )}
@@ -513,7 +528,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
           <div>
             <label
               htmlFor="watch-output-dir"
-              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('automation.fieldOutputDir')}
             </label>
@@ -525,16 +540,16 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
                 value={outputDir}
                 onChange={(e) => setOutputDir(e.target.value)}
                 placeholder={t('automation.fieldOutputDirPlaceholder')}
-                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
               {desktopNative && (
                 <button
                   id="watch-browse-output-btn"
                   type="button"
                   onClick={() => handleBrowseFolder(setOutputDir)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-hover)]"
                 >
-                  <FolderSearch className="h-3.5 w-3.5 text-[#2563EB] dark:text-blue-400" />
+                  <FolderSearch className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
                   <span>{t('automation.browseFolder')}</span>
                 </button>
               )}
@@ -544,7 +559,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
           <div>
             <label
               htmlFor="watch-workflow"
-              className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('automation.fieldWorkflowLink')}
             </label>
@@ -552,7 +567,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
               id="watch-workflow"
               value={workflowId}
               onChange={(e) => setWorkflowId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             >
               <option value="">{t('automation.fieldWorkflowNone')}</option>
               {workflows.map((wf) => (
@@ -564,12 +579,12 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
           </div>
 
           {!workflowId && (
-            <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+            <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
                     htmlFor="watch-format"
-                    className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
                   >
                     {t('automation.fieldFormat')}
                   </label>
@@ -577,7 +592,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
                     id="watch-format"
                     value={targetFormat}
                     onChange={(e) => setTargetFormat(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                   >
                     <option value="same">{t('presets.sameFormatOption')}</option>
                     {outputFormats.map((fmt) => (
@@ -588,9 +603,11 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
                   </select>
                 </div>
                 <div>
-                  <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <div className="mb-1 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
                     <label htmlFor="watch-quality">{t('automation.fieldQuality')}</label>
-                    <span className="font-mono text-[#2563EB] dark:text-blue-400">{quality}%</span>
+                    <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                      {quality}%
+                    </span>
                   </div>
                   <input
                     id="watch-quality"
@@ -600,7 +617,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
                     step={5}
                     value={quality}
                     onChange={(e) => setQuality(Number(e.target.value))}
-                    className="sift-range mt-2 w-full bg-slate-200 dark:bg-slate-800"
+                    className="sift-range mt-2 w-full bg-[var(--bg-subtle)]"
                   />
                 </div>
               </div>
@@ -608,7 +625,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
               <div>
                 <label
                   htmlFor="watch-rename"
-                  className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   {t('automation.fieldRenamePattern')}
                 </label>
@@ -618,49 +635,49 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
                   value={renamePattern}
                   onChange={(e) => setRenamePattern(e.target.value)}
                   placeholder="{date}_{name}"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                 />
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
+              <div className="flex items-center justify-between text-xs font-medium text-[var(--text-primary)]">
                 <span>{t('automation.fieldStripMetadata')}</span>
-                <input
-                  type="checkbox"
+                <ToggleSwitch
+                  size="sm"
                   checked={stripMetadata}
-                  onChange={(e) => setStripMetadata(e.target.checked)}
-                  className="h-4 w-4 accent-[#2563EB]"
+                  ariaLabel={t('automation.fieldStripMetadata')}
+                  onChange={setStripMetadata}
                 />
-              </label>
+              </div>
             </div>
           )}
 
-          <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
-            <label className="flex cursor-pointer items-start justify-between gap-3 text-xs">
+          <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]">
+            <div className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs">
               <div>
-                <p className="font-semibold text-slate-700 dark:text-slate-200">
+                <p className="font-semibold text-[var(--text-primary)]">
                   {t('automation.fieldDeleteSource')}
                 </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-[var(--text-muted)]">
                   {t('automation.fieldDeleteSourceWarning')}
                 </p>
               </div>
-              <input
-                type="checkbox"
+              <ToggleSwitch
+                size="sm"
                 checked={deleteSource}
-                onChange={(e) => setDeleteSource(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[#2563EB]"
+                ariaLabel={t('automation.fieldDeleteSource')}
+                onChange={setDeleteSource}
               />
-            </label>
+            </div>
 
-            <label className="flex cursor-pointer items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <div className="flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-[var(--text-primary)]">
               <span>{t('automation.fieldEnabled')}</span>
-              <input
-                type="checkbox"
+              <ToggleSwitch
+                size="sm"
                 checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="h-4 w-4 accent-[#2563EB]"
+                ariaLabel={t('automation.fieldEnabled')}
+                onChange={setEnabled}
               />
-            </label>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
@@ -668,7 +685,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
               type="button"
               disabled={saving}
               onClick={onClose}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)]"
             >
               {t('automation.cancel')}
             </button>
@@ -676,7 +693,7 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
               id="watch-folder-submit-btn"
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+              className="sift-btn-accent inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60"
             >
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>
@@ -689,20 +706,30 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }
 
 export default function AutomationSection({
+  shellMode = 'web',
   formatsRefreshKey = 0,
+  perfRefreshKey = 0,
+  pendingWorkflowRunId = null,
+  onPendingWorkflowRunHandled,
   onNotify,
   onConversionSuccess,
+  onWatchCountChange,
+  onWorkflowsChange,
 }) {
+  const isDesktopShell = shellMode === 'desktop';
   const { lang, t } = useLanguage();
+  const { isCompact } = usePreferences();
   const desktopNative = isTauriDesktop();
   const runInputRef = useRef(null);
   const pendingWorkflowRef = useRef(null);
+
+  const [activeSubTab, setActiveSubTab] = useState('pipelines');
 
   const [contextMenu, setContextMenu] = useState({
     loading: desktopNative,
@@ -742,7 +769,16 @@ export default function AutomationSection({
   }, [formatsData]);
 
   useEffect(() => {
-    if (!desktopNative) return undefined;
+    const activeCount = watchFolders.filter((f) => Boolean(f.enabled)).length;
+    onWatchCountChange?.(activeCount);
+  }, [watchFolders, onWatchCountChange]);
+
+  useEffect(() => {
+    onWorkflowsChange?.(workflows);
+  }, [workflows, onWorkflowsChange]);
+
+  useEffect(() => {
+    if (!desktopNative || isDesktopShell) return undefined;
     let cancelled = false;
     getContextMenuStatus()
       .then((status) => {
@@ -764,7 +800,7 @@ export default function AutomationSection({
     return () => {
       cancelled = true;
     };
-  }, [desktopNative]);
+  }, [desktopNative, isDesktopShell]);
 
   const handleToggleContextMenu = async () => {
     if (contextMenu.saving || !contextMenu.supported) return;
@@ -807,14 +843,12 @@ export default function AutomationSection({
         if (Array.isArray(logs)) setWatchLogs(logs);
         if (formats?.categories) setFormatsData(formats);
       })
-      .catch(() => {
-        // Garde les valeurs locales par défaut si l'API est hors ligne
-      });
+      .catch(() => {});
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [perfRefreshKey]);
 
   useEffect(() => {
     if (formatsRefreshKey === 0) return undefined;
@@ -829,6 +863,24 @@ export default function AutomationSection({
       cancelled = true;
     };
   }, [formatsRefreshKey]);
+
+  const triggerRunWorkflow = useCallback((workflow) => {
+    pendingWorkflowRef.current = workflow;
+    if (runInputRef.current) {
+      runInputRef.current.value = '';
+      runInputRef.current.click();
+    }
+  }, []);
+
+  // Permet à la Command Palette Ctrl+K de lancer un Pipeline directement
+  useEffect(() => {
+    if (!pendingWorkflowRunId || workflows.length === 0) return;
+    const match = workflows.find((w) => w.id === pendingWorkflowRunId);
+    onPendingWorkflowRunHandled?.();
+    if (match) {
+      triggerRunWorkflow(match);
+    }
+  }, [pendingWorkflowRunId, workflows, triggerRunWorkflow, onPendingWorkflowRunHandled]);
 
   const refreshWatchState = useCallback(async () => {
     setLoadingLogs(true);
@@ -888,14 +940,6 @@ export default function AutomationSection({
       onNotify?.({ type: 'success', message: t('automation.workflowDeletedToast') });
     } catch (err) {
       onNotify?.({ type: 'error', message: err.message });
-    }
-  };
-
-  const triggerRunWorkflow = (workflow) => {
-    pendingWorkflowRef.current = workflow;
-    if (runInputRef.current) {
-      runInputRef.current.value = '';
-      runInputRef.current.click();
     }
   };
 
@@ -986,404 +1030,315 @@ export default function AutomationSection({
     }
   };
 
-  return (
-    <section
-      id="automation"
-      className="border-b border-slate-200/70 bg-white py-20 sm:py-24 dark:border-slate-800/70 dark:bg-[#0B1120]"
+  const renderPerformanceBlock = () => (
+    <div
+      id="performance-profile-panel"
+      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
     >
-      <div className="mx-auto max-w-6xl space-y-10 px-4 sm:px-6 lg:px-8">
-        {/* En-tête de section */}
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#2563EB] dark:text-blue-400">
-            {t('automation.sectionTag')}
-          </p>
-          <h2 className="mt-2 text-2xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-3xl dark:text-white">
-            {t('automation.title')}
-          </h2>
-          <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-400">
-            {t('automation.subtitle')}
-          </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold tracking-tight text-[var(--text-primary)] sm:text-base">
+            {t('automation.perfTitle')}
+          </h3>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">{t('automation.perfSubtitle')}</p>
         </div>
 
-        {/* Input caché partagé pour l'exécution rapide d'un Pipeline */}
-        <input
-          ref={runInputRef}
-          id="workflow-run-file-input"
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => handleRunFilesSelected(e.target.files)}
-        />
-
-        {/* BLOC 1 : Barre de profil de performance (Éco / Normal / Turbo) */}
-        <div
-          id="performance-profile-panel"
-          className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900/65"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-bold tracking-tight text-[#0F172A] sm:text-base dark:text-white">
-                {t('automation.perfTitle')}
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {t('automation.perfSubtitle')}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                <Cpu className="h-3.5 w-3.5 text-[#2563EB] dark:text-blue-400" />
-                <span>{t('automation.cpuCores', { count: perfConfig.cpuCount })}</span>
-              </span>
-              <span
-                id="perf-active-concurrency"
-                className="rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              >
-                {t('automation.concurrencyBadge', { count: perfConfig.concurrency })}
-              </span>
-              <span
-                id="perf-active-threads"
-                className="rounded-full border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-              >
-                {perfConfig.ffmpegThreads === 0
-                  ? t('automation.threadsAuto')
-                  : t('automation.threadsBadge', { threads: perfConfig.ffmpegThreads })}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {PROFILE_KEYS.map((id) => {
-              const active = perfConfig.performanceProfile === id;
-              return (
-                <button
-                  key={id}
-                  id={`perf-profile-${id}`}
-                  type="button"
-                  disabled={savingPerf}
-                  onClick={() => handleSelectProfile(id)}
-                  className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all duration-150 ${
-                    active
-                      ? 'border-[#2563EB] bg-white shadow-[0_6px_20px_rgba(37,99,235,0.1)] ring-1 ring-[#2563EB]/25 dark:border-blue-500 dark:bg-slate-900 dark:ring-blue-500/30'
-                      : 'border-slate-200/90 bg-white/70 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-950/50 dark:hover:border-slate-700 dark:hover:bg-slate-900'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-2 text-sm font-semibold ${
-                        active
-                          ? 'text-[#2563EB] dark:text-blue-400'
-                          : 'text-[#0F172A] dark:text-slate-100'
-                      }`}
-                    >
-                      <ProfileIcon id={id} />
-                      <span>{t(`automation.profiles.${id}.name`)}</span>
-                    </span>
-                    {active && (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-blue-400" />
-                    )}
-                  </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                    {t(`automation.profiles.${id}.desc`)}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-medium text-[var(--text-secondary)] tabular-nums">
+            <Cpu className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+            <span>{t('automation.cpuCores', { count: perfConfig.cpuCount })}</span>
+          </span>
+          <span
+            id="perf-active-concurrency"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
+          >
+            {t('automation.concurrencyBadge', { count: perfConfig.concurrency })}
+          </span>
+          <span
+            id="perf-active-threads"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
+          >
+            {perfConfig.ffmpegThreads === 0
+              ? t('automation.threadsAuto')
+              : t('automation.threadsBadge', { threads: perfConfig.ffmpegThreads })}
+          </span>
         </div>
+      </div>
 
-        {/* BLOC 2 : Pipelines chaînés (Workflows) */}
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h3 className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#0F172A] dark:text-white">
-                <Workflow className="h-5 w-5 text-[#2563EB] dark:text-blue-400" />
-                <span>{t('automation.workflowsTitle')}</span>
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-                {t('automation.workflowsSubtitle')}
-              </p>
-            </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        {PROFILE_KEYS.map((id) => {
+          const active = perfConfig.performanceProfile === id;
+          return (
             <button
-              id="workflow-create-btn"
+              key={id}
+              id={`perf-profile-${id}`}
               type="button"
-              onClick={() => {
-                setEditingWorkflow(null);
-                setWorkflowModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8]"
+              disabled={savingPerf}
+              onClick={() => handleSelectProfile(id)}
+              className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
+                active
+                  ? 'border-[var(--accent)] bg-[var(--bg-card)] shadow-sm'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-app)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-card)]'
+              }`}
+              style={active ? { boxShadow: '0 0 0 1px var(--accent-ring)' } : undefined}
             >
-              <Plus className="h-4 w-4" />
-              <span>{t('automation.newWorkflow')}</span>
+              <div className="flex w-full items-center justify-between gap-2">
+                <span
+                  className="inline-flex items-center gap-2 text-sm font-semibold"
+                  style={{ color: active ? 'var(--accent)' : 'var(--text-primary)' }}
+                >
+                  <ProfileIcon id={id} />
+                  <span>{t(`automation.profiles.${id}.name`)}</span>
+                </span>
+                {active && (
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  />
+                )}
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                {t(`automation.profiles.${id}.desc`)}
+              </p>
             </button>
-          </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
-          {workflows.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-              {t('automation.emptyWorkflows')}
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {workflows.map((wf) => {
-                const steps = [];
-                steps.push(
-                  wf.target_format === 'same'
-                    ? `${t('automation.stepSame')} (${wf.quality}%)`
-                    : `.${wf.target_format.toUpperCase()} · ${wf.quality}%`,
-                );
-                if (wf.max_width || wf.max_height) {
-                  steps.push(
-                    t('automation.stepResize', {
-                      value: wf.max_width && wf.max_height
-                        ? `${wf.max_width}×${wf.max_height}`
-                        : wf.max_width || wf.max_height,
-                    }),
-                  );
-                }
-                if (wf.strip_metadata) steps.push(t('automation.stepNoExif'));
-                if (wf.rename_pattern) steps.push(wf.rename_pattern);
-                if (wf.merge_pdf) steps.push(t('automation.stepMergePdf'));
-                if (wf.as_zip) steps.push(t('automation.stepZip'));
+  const renderWorkflowsBlock = () => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
+            <Workflow className="h-5 w-5" style={{ color: 'var(--accent)' }} />
+            <span>{t('automation.workflowsTitle')}</span>
+          </h3>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)] sm:text-sm">
+            {t('automation.workflowsSubtitle')}
+          </p>
+        </div>
+        <button
+          id="workflow-create-btn"
+          type="button"
+          onClick={() => {
+            setEditingWorkflow(null);
+            setWorkflowModalOpen(true);
+          }}
+          className="sift-btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+        >
+          <Plus className="h-4 w-4" />
+          <span>{t('automation.newWorkflow')}</span>
+        </button>
+      </div>
 
-                const isRunning = runningWorkflowId === wf.id;
+      {workflows.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[var(--border-hover)] bg-[var(--bg-panel)] px-6 py-10 text-center text-sm text-[var(--text-muted)]">
+          {t('automation.emptyWorkflows')}
+        </div>
+      ) : (
+        <div className="grid gap-3.5 md:grid-cols-2">
+          {workflows.map((wf) => {
+            const steps = [];
+            steps.push(
+              wf.target_format === 'same'
+                ? `${t('automation.stepSame')} (${wf.quality}%)`
+                : `.${wf.target_format.toUpperCase()} · ${wf.quality}%`,
+            );
+            if (wf.max_width || wf.max_height) {
+              steps.push(
+                t('automation.stepResize', {
+                  value:
+                    wf.max_width && wf.max_height
+                      ? `${wf.max_width}×${wf.max_height}`
+                      : wf.max_width || wf.max_height,
+                }),
+              );
+            }
+            if (wf.strip_metadata) steps.push(t('automation.stepNoExif'));
+            if (wf.rename_pattern) steps.push(wf.rename_pattern);
+            if (wf.merge_pdf) steps.push(t('automation.stepMergePdf'));
+            if (wf.as_zip) steps.push(t('automation.stepZip'));
 
-                return (
-                  <article
-                    key={wf.id}
-                    id={`workflow-card-${wf.id}`}
-                    className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/75 dark:hover:border-slate-700"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <h4 className="text-sm font-bold text-[#0F172A] dark:text-white">
-                          {wf.name}
-                        </h4>
-                        <span className="rounded-md bg-[#2563EB]/10 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-300">
-                          {wf.target_format === 'same' ? 'SAME' : `.${wf.target_format}`}
-                        </span>
-                      </div>
+            const isRunning = runningWorkflowId === wf.id;
 
-                      {wf.description && (
-                        <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                          {wf.description}
-                        </p>
-                      )}
+            return (
+              <article
+                key={wf.id}
+                id={`workflow-card-${wf.id}`}
+                className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 transition-colors hover:border-[var(--border-hover)] sm:p-5"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="text-sm font-bold text-[var(--text-primary)]">{wf.name}</h4>
+                    <span
+                      className="rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold uppercase"
+                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    >
+                      {wf.target_format === 'same' ? 'SAME' : `.${wf.target_format}`}
+                    </span>
+                  </div>
 
-                      {/* Chaîne visuelle des étapes */}
-                      <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-                        {steps.map((step, index) => (
-                          <span key={`${wf.id}-step-${index}`} className="inline-flex items-center gap-1.5">
-                            <span className="rounded-md border border-slate-200/90 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                              {step}
-                            </span>
-                            {index < steps.length - 1 && (
-                              <ArrowRight className="h-3 w-3 shrink-0 text-slate-300 dark:text-slate-600" />
-                            )}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
+                  {wf.description && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {wf.description}
+                    </p>
+                  )}
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-                      <button
-                        id={`workflow-run-${wf.id}`}
-                        type="button"
-                        disabled={isRunning}
-                        onClick={() => triggerRunWorkflow(wf)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {steps.map((step, index) => (
+                      <span
+                        key={`${wf.id}-step-${index}`}
+                        className="inline-flex items-center gap-1.5"
                       >
-                        {isRunning ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>{t('automation.runningBatch')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play className="h-3.5 w-3.5" />
-                            <span>{t('automation.runBatch')}</span>
-                          </>
+                        <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+                          {step}
+                        </span>
+                        {index < steps.length - 1 && (
+                          <ArrowRight className="h-3 w-3 shrink-0 text-[var(--text-muted)] opacity-60" />
                         )}
-                      </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
 
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
+                  <button
+                    id={`workflow-run-${wf.id}`}
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() => triggerRunWorkflow(wf)}
+                    className="sift-btn-accent inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                  >
+                    {isRunning ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>{t('automation.runningBatch')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5" />
+                        <span>{t('automation.runBatch')}</span>
+                      </>
+                    )}
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingWorkflow(wf);
+                        setWorkflowModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-muted)] hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      <span>{t('automation.edit')}</span>
+                    </button>
+
+                    {confirmDeleteWfId === wf.id ? (
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            setEditingWorkflow(wf);
-                            setWorkflowModalOpen(true);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-[#0F172A] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+                          onClick={() => handleDeleteWorkflow(wf.id)}
+                          className="rounded-lg bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700"
                         >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          <span>{t('automation.edit')}</span>
+                          {t('automation.confirmDelete')}
                         </button>
-
-                        {confirmDeleteWfId === wf.id ? (
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteWorkflow(wf.id)}
-                              className="rounded-lg bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-700"
-                            >
-                              {t('automation.confirmDelete')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteWfId(null)}
-                              className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                            >
-                              {t('automation.cancel')}
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteWfId(wf.id)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteWfId(null)}
+                          className="rounded-lg px-2 py-1 text-xs text-[var(--text-muted)]"
+                        >
+                          {t('automation.cancel')}
+                        </button>
                       </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteWfId(wf.id)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-muted)] hover:bg-red-500/10 hover:text-red-500"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
+      )}
+    </div>
+  );
 
-        {/* BLOC DESKTOP ++ : Intégration Windows (clic-droit Explorateur HKCU) */}
-        {desktopNative && (
-          <div
-            id="windows-integration-panel"
-            className="rounded-2xl border border-indigo-200/80 bg-indigo-50/45 p-5 sm:p-6 dark:border-indigo-500/25 dark:bg-indigo-950/20"
+  const renderWatchFoldersBlock = () => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
+            <FolderSync className="h-5 w-5" style={{ color: 'var(--accent)' }} />
+            <span>{t('automation.watchTitle')}</span>
+          </h3>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)] sm:text-sm">
+            {t('automation.watchSubtitle')}
+          </p>
+        </div>
+        {!IS_STANDALONE && (
+          <button
+            id="watch-folder-create-btn"
+            type="button"
+            onClick={() => {
+              setEditingFolder(null);
+              setWatchModalOpen(true);
+            }}
+            className="sift-btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <Monitor className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                  <h3 className="text-sm font-bold tracking-tight text-[#0F172A] sm:text-base dark:text-white">
-                    {t('automation.windowsIntegrationTitle')}
-                  </h3>
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {t('automation.windowsIntegrationSubtitle')}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2563EB]/10 text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400">
-                  <MousePointerClick className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-[#0F172A] sm:text-sm dark:text-white">
-                    {t('automation.contextMenuLabel')}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    {contextMenu.loading || contextMenu.supported
-                      ? t('automation.contextMenuHint')
-                      : t('automation.contextMenuUnsupported')}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                id="windows-context-menu-toggle"
-                type="button"
-                role="switch"
-                aria-checked={contextMenu.enabled}
-                disabled={contextMenu.loading || contextMenu.saving || !contextMenu.supported}
-                onClick={handleToggleContextMenu}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
-                  contextMenu.enabled
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {contextMenu.loading || contextMenu.saving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      contextMenu.enabled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-500'
-                    }`}
-                  />
-                )}
-                <span>
-                  {contextMenu.enabled
-                    ? t('automation.contextMenuActive')
-                    : t('automation.contextMenuInactive')}
-                </span>
-              </button>
-            </div>
-          </div>
+            <Plus className="h-4 w-4" />
+            <span>{t('automation.newWatchFolder')}</span>
+          </button>
         )}
+      </div>
 
-        {/* BLOC 3 : Dossiers surveillés (Watch Folders) + Journal en direct */}
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+      {IS_STANDALONE ? (
+        <div
+          id="watch-folders-standalone-banner"
+          className="flex flex-col gap-4 rounded-2xl border border-[var(--accent-ring)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+          style={{ backgroundColor: 'var(--accent-soft)' }}
+        >
+          <div className="flex items-start gap-3.5">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] shadow-2xs ring-1 ring-[var(--border-subtle)]"
+              style={{ color: 'var(--accent)' }}
+            >
+              <Monitor className="h-5 w-5" />
+            </div>
             <div>
-              <h3 className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#0F172A] dark:text-white">
-                <FolderSync className="h-5 w-5 text-[#2563EB] dark:text-blue-400" />
-                <span>{t('automation.watchTitle')}</span>
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500 sm:text-sm dark:text-slate-400">
-                {t('automation.watchSubtitle')}
+              <h4 className="text-sm font-bold text-[var(--text-primary)]">
+                {t('automation.watchStandaloneTitle')}
+              </h4>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
+                {t('automation.watchStandaloneDesc')}
               </p>
             </div>
-            {!IS_STANDALONE && (
-              <button
-                id="watch-folder-create-btn"
-                type="button"
-                onClick={() => {
-                  setEditingFolder(null);
-                  setWatchModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{t('automation.newWatchFolder')}</span>
-              </button>
-            )}
           </div>
-
-          {IS_STANDALONE ? (
-            <div
-              id="watch-folders-standalone-banner"
-              className="flex flex-col gap-4 rounded-2xl border border-[#2563EB]/25 bg-[#2563EB]/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 dark:border-blue-500/30 dark:bg-blue-500/10"
-            >
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#2563EB] shadow-2xs ring-1 ring-slate-200/90 dark:bg-slate-900 dark:text-blue-400 dark:ring-slate-700">
-                  <Monitor className="h-5 w-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-[#0F172A] dark:text-white">
-                    {t('automation.watchStandaloneTitle')}
-                  </h4>
-                  <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                    {t('automation.watchStandaloneDesc')}
-                  </p>
-                </div>
-              </div>
-              <a
-                id="watch-standalone-downloads-btn"
-                href="#downloads"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8]"
-              >
-                <Download className="h-4 w-4" />
-                <span>{t('automation.watchStandaloneCta')}</span>
-              </a>
+          <a
+            id="watch-standalone-downloads-btn"
+            href="#downloads"
+            className="sift-btn-accent inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"
+          >
+            <Download className="h-4 w-4" />
+            <span>{t('automation.watchStandaloneCta')}</span>
+          </a>
+        </div>
+      ) : (
+        <>
+          {watchFolders.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--border-hover)] bg-[var(--bg-panel)] px-6 py-10 text-center text-sm text-[var(--text-muted)]">
+              {t('automation.emptyWatchFolders')}
             </div>
           ) : (
-            <>
-              {watchFolders.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-                  {t('automation.emptyWatchFolders')}
-                </div>
-              ) : (
             <div className="space-y-3">
               {watchFolders.map((folder) => {
                 const isActive = Boolean(folder.enabled);
@@ -1391,20 +1346,23 @@ export default function AutomationSection({
                   <article
                     key={folder.id}
                     id={`watch-folder-card-${folder.id}`}
-                    className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:p-5 dark:border-slate-800 dark:bg-slate-900/75"
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 transition-colors hover:border-[var(--border-hover)] sm:p-5"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <FolderOpen className="h-4 w-4 shrink-0 text-[#2563EB] dark:text-blue-400" />
-                          <h4 className="text-sm font-bold text-[#0F172A] dark:text-white">
+                          <FolderOpen
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: 'var(--accent)' }}
+                          />
+                          <h4 className="text-sm font-bold text-[var(--text-primary)]">
                             {folder.name}
                           </h4>
                           <span
                             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                               isActive
-                                ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                                : 'border border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'
+                                ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                                : 'border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                             }`}
                           >
                             <span
@@ -1414,23 +1372,23 @@ export default function AutomationSection({
                             />
                             {isActive ? t('automation.statusActive') : t('automation.statusPaused')}
                           </span>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300">
+                          <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
                             {t('automation.processedCount', { count: folder.processed_count || 0 })}
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                          <span className="truncate rounded-md bg-slate-100 px-2 py-0.5 dark:bg-slate-950">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                          <span className="truncate rounded-md bg-[var(--bg-app)] px-2 py-0.5">
                             {folder.source_dir}
                           </span>
-                          <ArrowRight className="h-3 w-3 shrink-0 text-slate-400" />
-                          <span className="truncate rounded-md bg-slate-100 px-2 py-0.5 dark:bg-slate-950">
+                          <ArrowRight className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                          <span className="truncate rounded-md bg-[var(--bg-app)] px-2 py-0.5">
                             {folder.output_dir}
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                          <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 py-0.5 font-medium text-[var(--text-secondary)]">
                             {folder.workflow_name
                               ? t('automation.linkedPipeline', { name: folder.workflow_name })
                               : t('automation.directFormat', {
@@ -1461,8 +1419,8 @@ export default function AutomationSection({
                           onClick={() => handleToggleWatchFolder(folder)}
                           className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                             isActive
-                              ? 'border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
-                              : 'border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                              ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300'
+                              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
                           }`}
                         >
                           {togglingFolderId === folder.id ? (
@@ -1481,7 +1439,7 @@ export default function AutomationSection({
                             setEditingFolder(folder);
                             setWatchModalOpen(true);
                           }}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#0F172A] dark:hover:bg-slate-800 dark:hover:text-white"
+                          className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
                           aria-label={t('automation.edit')}
                         >
                           <Edit3 className="h-4 w-4" />
@@ -1499,7 +1457,7 @@ export default function AutomationSection({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteFolderId(null)}
-                              className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              className="rounded-lg px-2 py-1 text-xs text-[var(--text-muted)]"
                             >
                               {t('automation.cancel')}
                             </button>
@@ -1508,7 +1466,7 @@ export default function AutomationSection({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteFolderId(folder.id)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-red-500/10 hover:text-red-500"
                             aria-label={t('automation.delete')}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -1522,15 +1480,15 @@ export default function AutomationSection({
             </div>
           )}
 
-          {/* Journal en direct des conversions automatiques */}
+          {/* Journal en direct */}
           <div
             id="watch-logs-panel"
-            className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900/50"
+            className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Activity className="h-4 w-4 text-[#2563EB] dark:text-blue-400" />
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <Activity className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   {t('automation.logsTitle')}
                 </h4>
               </div>
@@ -1540,7 +1498,7 @@ export default function AutomationSection({
                   type="button"
                   onClick={refreshWatchState}
                   disabled={loadingLogs}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-hover)]"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loadingLogs ? 'animate-spin' : ''}`} />
                   <span>{t('automation.logsRefresh')}</span>
@@ -1559,7 +1517,7 @@ export default function AutomationSection({
                       <button
                         type="button"
                         onClick={() => setConfirmClearLogs(false)}
-                        className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="rounded-lg px-2 py-1 text-xs text-[var(--text-muted)]"
                       >
                         {t('automation.cancel')}
                       </button>
@@ -1568,7 +1526,7 @@ export default function AutomationSection({
                     <button
                       type="button"
                       onClick={() => setConfirmClearLogs(true)}
-                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] hover:bg-red-500/10 hover:text-red-500"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>{t('automation.logsClear')}</span>
@@ -1578,11 +1536,9 @@ export default function AutomationSection({
             </div>
 
             {watchLogs.length === 0 ? (
-              <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-                {t('automation.logsEmpty')}
-              </p>
+              <p className="mt-3 text-xs text-[var(--text-muted)]">{t('automation.logsEmpty')}</p>
             ) : (
-              <ul className="mt-3 max-h-56 divide-y divide-slate-200/70 overflow-y-auto rounded-xl border border-slate-200/80 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+              <ul className="sift-scroll mt-3 max-h-56 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]">
                 {watchLogs.map((log) => (
                   <li
                     key={log.id}
@@ -1592,28 +1548,26 @@ export default function AutomationSection({
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
                           log.status === 'error'
-                            ? 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300'
-                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                            ? 'bg-red-500/15 text-red-500'
+                            : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
                         }`}
                       >
                         {log.status === 'error'
                           ? t('automation.logError')
                           : t('automation.logSuccess')}
                       </span>
-                      <span className="font-semibold text-[#0F172A] dark:text-slate-200">
+                      <span className="font-semibold text-[var(--text-primary)]">
                         {log.folder_name}
                       </span>
-                      <span className="truncate font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                      <span className="truncate font-mono text-[11px] text-[var(--text-secondary)]">
                         {log.source_file}
                         {log.output_file ? ` → ${log.output_file}` : ''}
                       </span>
                       {log.status === 'error' && log.message && (
-                        <span className="text-[11px] text-red-600 dark:text-red-400">
-                          {log.message}
-                        </span>
+                        <span className="text-[11px] text-red-500">({log.message})</span>
                       )}
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-slate-400 tabular-nums dark:text-slate-500">
+                    <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                       {formatTimestamp(log.created_at, lang)}
                     </span>
                   </li>
@@ -1621,14 +1575,215 @@ export default function AutomationSection({
               </ul>
             )}
           </div>
-            </>
-          )}
+        </>
+      )}
+    </div>
+  );
+
+  // =========================================================================
+  // VUE DESKTOP : SOUS-ONGLETS ANIMÉS (Pipelines · Dossiers surveillés · Performance)
+  // =========================================================================
+  if (isDesktopShell) {
+    const subTabs = [
+      { id: 'pipelines', label: t('automation.tabs.pipelines'), icon: Workflow, count: workflows.length },
+      {
+        id: 'watch',
+        label: t('automation.tabs.watch'),
+        icon: FolderSync,
+        count: watchFolders.filter((f) => Boolean(f.enabled)).length,
+      },
+      { id: 'performance', label: t('automation.tabs.performance'), icon: Gauge, count: null },
+    ];
+
+    return (
+      <section
+        id="automation"
+        className={`flex h-full min-h-0 w-full flex-col overflow-hidden ${
+          isCompact ? 'p-3' : 'p-5'
+        }`}
+      >
+        <input
+          ref={runInputRef}
+          id="workflow-run-file-input"
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => handleRunFilesSelected(e.target.files)}
+        />
+
+        {/* Barre d'en-tête + sous-onglets animés via layoutId */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3.5">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
+              {t('shell.nav.automation')}
+            </h2>
+            <p className="text-xs text-[var(--text-muted)]">{t('automation.subtitle')}</p>
+          </div>
+
+          <div
+            role="tablist"
+            className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
+          >
+            {subTabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`automation-tab-${tab.id}`}
+                  role="tab"
+                  aria-selected={active}
+                  type="button"
+                  onClick={() => setActiveSubTab(tab.id)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? 'text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="automation-subtab-pill"
+                      transition={{ type: 'spring', stiffness: 520, damping: 36 }}
+                      className="absolute inset-0 rounded-lg border border-[var(--border-hover)]"
+                      style={{ backgroundColor: 'var(--accent-soft)' }}
+                    />
+                  )}
+                  <Icon
+                    className="relative z-10 h-3.5 w-3.5"
+                    style={active ? { color: 'var(--accent)' } : undefined}
+                  />
+                  <span className="relative z-10">{tab.label}</span>
+                  {tab.count ? (
+                    <span className="relative z-10 rounded-full bg-[var(--bg-card)] px-1.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                      {tab.count}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
+
+        {/* Contenu scrollable en interne */}
+        <div className="sift-scroll mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeSubTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.14 }}
+            >
+              {activeSubTab === 'pipelines' && renderWorkflowsBlock()}
+              {activeSubTab === 'watch' && renderWatchFoldersBlock()}
+              {activeSubTab === 'performance' && renderPerformanceBlock()}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {workflowModalOpen && (
+          <WorkflowModal
+            key={editingWorkflow ? editingWorkflow.id : 'new-workflow'}
+            editingWorkflow={editingWorkflow}
+            outputFormats={outputFormats}
+            onClose={() => setWorkflowModalOpen(false)}
+            onSave={handleSaveWorkflow}
+          />
+        )}
+
+        {watchModalOpen && (
+          <WatchFolderModal
+            key={editingFolder ? editingFolder.id : 'new-watch-folder'}
+            editingFolder={editingFolder}
+            workflows={workflows}
+            outputFormats={outputFormats}
+            onClose={() => setWatchModalOpen(false)}
+            onSave={handleSaveWatchFolder}
+          />
+        )}
+      </section>
+    );
+  }
+
+  // =========================================================================
+  // VUE WEB CLASSIQUE / GITHUB PAGES
+  // =========================================================================
+  return (
+    <section
+      id="automation"
+      className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] py-20 sm:py-24"
+    >
+      <div className="mx-auto max-w-6xl space-y-10 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-2xl">
+          <p
+            className="text-xs font-semibold uppercase tracking-[0.16em]"
+            style={{ color: 'var(--accent)' }}
+          >
+            {t('automation.sectionTag')}
+          </p>
+          <h2 className="mt-2 text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)] sm:text-3xl">
+            {t('automation.title')}
+          </h2>
+          <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+            {t('automation.subtitle')}
+          </p>
+        </div>
+
+        <input
+          ref={runInputRef}
+          id="workflow-run-file-input"
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => handleRunFilesSelected(e.target.files)}
+        />
+
+        {renderPerformanceBlock()}
+        {renderWorkflowsBlock()}
+
+        {desktopNative && (
+          <div
+            id="windows-integration-panel"
+            className="rounded-2xl border border-[var(--accent-ring)] p-5 sm:p-6"
+            style={{ backgroundColor: 'var(--accent-soft)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3.5">
+              <div className="flex items-start gap-3">
+                <div
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <MousePointerClick className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-[var(--text-primary)] sm:text-sm">
+                    {t('automation.contextMenuLabel')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    {contextMenu.loading || contextMenu.supported
+                      ? t('automation.contextMenuHint')
+                      : t('automation.contextMenuUnsupported')}
+                  </p>
+                </div>
+              </div>
+              <ToggleSwitch
+                id="windows-context-menu-toggle"
+                checked={contextMenu.enabled}
+                disabled={contextMenu.loading || contextMenu.saving || !contextMenu.supported}
+                ariaLabel={t('automation.contextMenuLabel')}
+                onChange={handleToggleContextMenu}
+              />
+            </div>
+          </div>
+        )}
+
+        {renderWatchFoldersBlock()}
       </div>
 
       {workflowModalOpen && (
         <WorkflowModal
-          key={editingWorkflow ? editingWorkflow.id : 'new-wf'}
+          key={editingWorkflow ? editingWorkflow.id : 'new-workflow'}
           editingWorkflow={editingWorkflow}
           outputFormats={outputFormats}
           onClose={() => setWorkflowModalOpen(false)}
@@ -1638,7 +1793,7 @@ export default function AutomationSection({
 
       {watchModalOpen && (
         <WatchFolderModal
-          key={editingFolder ? editingFolder.id : 'new-watch'}
+          key={editingFolder ? editingFolder.id : 'new-watch-folder'}
           editingFolder={editingFolder}
           workflows={workflows}
           outputFormats={outputFormats}
