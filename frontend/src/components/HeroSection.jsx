@@ -46,7 +46,7 @@ export default function HeroSection() {
           {/* Logo Sift mis en valeur */}
           <div className="mb-8 flex h-24 w-24 items-center justify-center overflow-hidden rounded-3xl bg-white p-1.5 shadow-[0_8px_30px_rgba(15,23,42,0.08)] ring-1 ring-slate-200/90 sm:h-28 sm:w-28 dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)] dark:ring-white/15">
             <img
-              src="/logo.png"
+              src={`${import.meta.env.BASE_URL}logo.png`}
               alt="Sift"
               className="h-full w-full rounded-2xl object-contain"
             />

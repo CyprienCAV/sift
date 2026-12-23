@@ -139,6 +139,14 @@ export const translations = {
       contextMenuUnsupported:
         'Le menu contextuel Explorateur est disponible uniquement sous Windows.',
       browseFolder: 'Parcourir…',
+      watchStandaloneTitle: 'Surveillance automatique réservée aux éditions locales Windows',
+      watchStandaloneDesc:
+        'Un navigateur web ne peut pas surveiller vos dossiers disque en arrière-plan pour des raisons de sécurité. Téléchargez Sift Desktop ++ ou Sift Portable (Clé USB) pour activer les Watch Folders automatiques.',
+      watchStandaloneCta: 'Télécharger Sift Desktop ++ / Clé USB',
+    },
+    standalone: {
+      badge: 'Web Local',
+      badgeTitle: 'Mode 100 % navigateur — vos fichiers ne quittent jamais votre appareil',
     },
     desktop: {
       badge: 'Desktop ++',
@@ -166,6 +174,10 @@ export const translations = {
       statusDownloading: 'Téléchargement…',
       statusExtracting: 'Extraction…',
       statusError: 'Erreur',
+      statusDesktopOnly: 'Édition Windows',
+      standaloneNote:
+        'FFmpeg tourne uniquement en local sur Windows pour préserver la vitesse et éviter tout envoi serveur. Utilisez Sift Desktop ++ ou Sift Portable (Clé USB) pour débloquer l’Audio & la Vidéo en 1 clic.',
+      standaloneCta: 'Voir Sift Portable & Desktop ++',
       sourceLabel: 'Source :',
       sourcePortable: 'Clé USB (/engines)',
       sourceSystem: 'Système (PATH)',
@@ -254,6 +266,10 @@ export const translations = {
       engineRequiredDesc:
         'Les fichiers {list} nécessitent le moteur portable FFmpeg pour être convertis ou compressés localement.',
       engineInstallCta: 'Installer le module FFmpeg',
+      engineStandaloneTitle: 'Audio & Vidéo (FFmpeg) — Éditions locales Windows',
+      engineStandaloneDesc:
+        'Les fichiers {list} utilisent FFmpeg, qui s’exécute localement sur Windows sans upload serveur. Téléchargez Sift Desktop ++ ou Sift Portable (Clé USB) pour les convertir en 1 clic.',
+      engineStandaloneCta: 'Voir Sift Portable & Desktop ++',
       lockedRibbonLabel: 'Audio & Vidéo (module optionnel) :',
       lockedRibbonAction: 'Débloquer avec FFmpeg',
       mixedTitle: 'Formats incompatibles mélangés',
@@ -637,6 +653,14 @@ export const translations = {
       contextMenuDisabledToast: 'Windows Explorer context menu disabled.',
       contextMenuUnsupported: 'Explorer context menu integration is only available on Windows.',
       browseFolder: 'Browse…',
+      watchStandaloneTitle: 'Automatic background watching is available on Windows editions',
+      watchStandaloneDesc:
+        'Web browsers cannot monitor disk directories in the background for security reasons. Download Sift Desktop ++ or Sift Portable (USB Drive) to enable automatic Watch Folders.',
+      watchStandaloneCta: 'Download Sift Desktop ++ / USB',
+    },
+    standalone: {
+      badge: 'Browser Local',
+      badgeTitle: '100% browser mode — your files never leave your device',
     },
     desktop: {
       badge: 'Desktop ++',
@@ -664,6 +688,10 @@ export const translations = {
       statusDownloading: 'Downloading…',
       statusExtracting: 'Extracting…',
       statusError: 'Error',
+      statusDesktopOnly: 'Windows Edition',
+      standaloneNote:
+        'FFmpeg runs locally on Windows to stay fast with zero server uploads. Download Sift Desktop ++ or Sift Portable (USB Drive) to unlock 1-click Audio & Video conversion.',
+      standaloneCta: 'View Sift Portable & Desktop ++',
       sourceLabel: 'Source:',
       sourcePortable: 'USB Drive (/engines)',
       sourceSystem: 'System (PATH)',
@@ -752,6 +780,10 @@ export const translations = {
       engineRequiredDesc:
         'Files {list} require the portable FFmpeg engine to be converted or compressed locally.',
       engineInstallCta: 'Install FFmpeg module',
+      engineStandaloneTitle: 'Audio & Video (FFmpeg) — Local Windows editions',
+      engineStandaloneDesc:
+        'Files {list} use FFmpeg, which runs locally on Windows without uploading to a server. Download Sift Desktop ++ or Sift Portable (USB Drive) to convert them in 1 click.',
+      engineStandaloneCta: 'View Sift Portable & Desktop ++',
       lockedRibbonLabel: 'Audio & Video (optional module):',
       lockedRibbonAction: 'Unlock with FFmpeg',
       mixedTitle: 'Incompatible formats mixed',

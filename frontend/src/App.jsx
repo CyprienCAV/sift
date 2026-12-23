@@ -97,7 +97,11 @@ export default function App() {
       >
         <div className="w-full max-w-lg animate-sift-in rounded-3xl border border-slate-200/90 bg-white p-8 text-center shadow-[0_16px_48px_rgba(15,23,42,0.08)] dark:border-slate-800 dark:bg-slate-900 dark:shadow-[0_20px_56px_rgba(0,0,0,0.5)]">
           <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200/90 dark:ring-white/15">
-            <img src="/logo.png" alt="Sift" className="h-full w-full rounded-xl object-contain" />
+            <img
+              src={`${import.meta.env.BASE_URL}logo.png`}
+              alt="Sift"
+              className="h-full w-full rounded-xl object-contain"
+            />
           </div>
 
           <div className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">

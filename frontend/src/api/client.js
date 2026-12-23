@@ -1,3 +1,15 @@
+export const IS_STANDALONE = import.meta.env.VITE_STANDALONE === '1';
+
+let standaloneApiPromise = null;
+function loadStandaloneApi() {
+  if (!standaloneApiPromise) {
+    standaloneApiPromise = import('../standalone/standaloneApi.js').then(
+      (mod) => mod.standaloneApi,
+    );
+  }
+  return standaloneApiPromise;
+}
+
 export function getApiBaseUrl() {
   if (
     typeof window !== 'undefined' &&
@@ -143,8 +155,8 @@ export function extractFilenameFromDisposition(header, fallbackName) {
   return fallbackName;
 }
 
-export const api = {
-  // Santé serveur & informations système (standard vs portable USB)
+const httpApi = {
+  // Santé serveur & informations système (standard vs portable USB vs desktop)
   getHealth: () => requestJson('/api/health'),
   getSystemInfo: () => requestJson('/api/system/info'),
   shutdownPortableServer: () =>
@@ -387,3 +399,15 @@ export const api = {
       method: 'DELETE',
     }),
 };
+
+export const api = IS_STANDALONE
+  ? Object.fromEntries(
+      Object.keys(httpApi).map((methodName) => [
+        methodName,
+        async (...args) => {
+          const standalone = await loadStandaloneApi();
+          return standalone[methodName](...args);
+        },
+      ]),
+    )
+  : httpApi;

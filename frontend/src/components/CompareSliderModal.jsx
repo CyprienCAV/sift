@@ -22,7 +22,7 @@ function formatBytes(bytes, lang) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} ${unitMB}`;
 }
 
-const IMAGE_PREVIEW_FORMATS = new Set(['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'ico', 'same']);
+const IMAGE_PREVIEW_FORMATS = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff', 'ico', 'same']);
 
 export default function CompareSliderModal({
   imageFiles,

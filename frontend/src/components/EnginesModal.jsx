@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  ArrowDown,
   CheckCircle2,
   Cpu,
   Download,
@@ -13,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api/client.js';
+import { IS_STANDALONE, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 
 const DISPLAY_FORMATS = ['mp4', 'webm', 'mov', 'gif', 'mp3', 'wav', 'ogg', 'flac', 'm4a'];
@@ -195,10 +196,21 @@ export default function EnginesModal({ isOpen, onClose, onEnginesChanged, onNoti
   };
 
   const isBusy = ffmpeg.status === 'downloading' || ffmpeg.status === 'extracting';
+  const isBrowserOnly = IS_STANDALONE || Boolean(ffmpeg.browserUnsupported);
   const diskSize = formatDiskSize(ffmpeg.sizeBytes, lang);
   const visibleFormats = DISPLAY_FORMATS.filter(
     (fmt) => !ffmpeg.unlockedFormats || ffmpeg.unlockedFormats.includes(fmt),
   );
+
+  const handleGoToDownloads = () => {
+    onClose?.();
+    setTimeout(() => {
+      document.getElementById('downloads')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 60);
+  };
 
   return (
     <div
@@ -287,15 +299,19 @@ export default function EnginesModal({ isOpen, onClose, onEnginesChanged, onNoti
                       ? 'border border-[#2563EB]/30 bg-[#2563EB]/10 text-[#2563EB] dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300'
                       : ffmpeg.installed
                         ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                        : ffmpeg.status === 'error'
-                          ? 'border border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300'
-                          : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                        : isBrowserOnly
+                          ? 'border border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300'
+                          : ffmpeg.status === 'error'
+                            ? 'border border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300'
+                            : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
                   }`}
                 >
                   {isBusy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : ffmpeg.installed ? (
                     <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : isBrowserOnly ? (
+                    <Monitor className="h-3.5 w-3.5" />
                   ) : ffmpeg.status === 'error' ? (
                     <AlertCircle className="h-3.5 w-3.5" />
                   ) : (
@@ -308,9 +324,11 @@ export default function EnginesModal({ isOpen, onClose, onEnginesChanged, onNoti
                         : t('engines.statusDownloading')
                       : ffmpeg.installed
                         ? t('engines.statusActive')
-                        : ffmpeg.status === 'error'
-                          ? t('engines.statusError')
-                          : t('engines.statusNotInstalled')}
+                        : isBrowserOnly
+                          ? t('engines.statusDesktopOnly')
+                          : ffmpeg.status === 'error'
+                            ? t('engines.statusError')
+                            : t('engines.statusNotInstalled')}
                   </span>
                 </span>
               </div>
@@ -370,6 +388,16 @@ export default function EnginesModal({ isOpen, onClose, onEnginesChanged, onNoti
                 </div>
               </div>
 
+              {/* Encart explicatif en mode Web autonome (GitHub Pages) */}
+              {isBrowserOnly && (
+                <div
+                  id="engine-standalone-notice"
+                  className="mt-4 rounded-xl border border-[#2563EB]/20 bg-[#2563EB]/[0.05] p-3.5 text-xs leading-relaxed text-slate-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-slate-200"
+                >
+                  {t('engines.standaloneNote')}
+                </div>
+              )}
+
               {/* Barre de progression temps réel */}
               {isBusy && (
                 <div id="engine-ffmpeg-progress" className="mt-4 space-y-1.5">
@@ -402,7 +430,18 @@ export default function EnginesModal({ isOpen, onClose, onEnginesChanged, onNoti
 
               {/* Actions */}
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-4 dark:border-slate-800">
-                {!ffmpeg.installed ? (
+                {isBrowserOnly ? (
+                  <button
+                    id="engine-standalone-downloads-btn"
+                    type="button"
+                    onClick={handleGoToDownloads}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>{t('engines.standaloneCta')}</span>
+                    <ArrowDown className="h-3.5 w-3.5 opacity-80" />
+                  </button>
+                ) : !ffmpeg.installed ? (
                   <button
                     id="engine-install-ffmpeg-btn"
                     type="button"
@@ -465,9 +504,11 @@ export default function EnginesModal({ isOpen, onClose, onEnginesChanged, onNoti
                   </p>
                 )}
 
-                <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                  {t('engines.storageHint')}
-                </span>
+                {!isBrowserOnly && (
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    {t('engines.storageHint')}
+                  </span>
+                )}
               </div>
             </article>
           )}
