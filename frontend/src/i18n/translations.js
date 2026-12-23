@@ -1,15 +1,18 @@
 export const translations = {
   fr: {
     meta: {
-      title: 'Sift — Convertisseur de fichiers multi-formats',
+      title: 'Sift — Convertisseur de fichiers local, privé & open-source',
     },
     nav: {
       presentation: 'Présentation',
       converter: 'Convertisseur',
+      converterShort: 'Convertir',
       automation: 'Automatisation',
       history: 'Historique',
       downloads: 'Téléchargements',
+      downloadsShort: 'Télécharger',
       contact: 'Contact',
+      accentColor: 'Couleur d’accent',
       themeLight: 'Passer en mode clair',
       themeDark: 'Passer en mode sombre',
       switchLang: 'Changer la langue',
@@ -153,6 +156,8 @@ export const translations = {
       title: 'Pilotez vos lots et dossiers en pilote automatique',
       subtitle:
         'Adaptez la puissance du moteur à votre PC, enchaînez vos règles de conversion en un clic et automatisez vos dossiers surveillés.',
+      subtitleStandalone:
+        'Ajustez le parallélisme dans votre navigateur et enchaînez vos réglages de conversion en un clic.',
       tabs: {
         pipelines: 'Pipelines',
         watch: 'Dossiers surveillés',
@@ -160,8 +165,12 @@ export const translations = {
       },
       perfTitle: 'Profil de performance',
       perfSubtitle: 'Contrôle la concurrence par lot et les threads FFmpeg en temps réel.',
+      perfSubtitleStandalone:
+        'Contrôle le nombre de tâches simultanées exécutées dans votre navigateur.',
       cpuCores: '{count} cœurs détectés',
       concurrencyBadge: 'Concurrence : {count}',
+      tasksBadgeStandalone: 'Tâches simultanées : {count}',
+      browserParallelBadge: 'Exécution parallèle dans votre navigateur',
       threadsBadge: 'FFmpeg : {threads} thread(s)',
       threadsAuto: 'FFmpeg : Auto (tous cœurs)',
       profileSavedToast: 'Profil de performance « {profile} » activé.',
@@ -177,6 +186,17 @@ export const translations = {
         turbo: {
           name: 'Turbo',
           desc: 'Parallélisme maximal (tous les cœurs) + threads FFmpeg auto pour les gros lots.',
+        },
+      },
+      profilesStandalone: {
+        eco: {
+          desc: '1 tâche simultanée dans le navigateur. Léger et idéal sur batterie.',
+        },
+        normal: {
+          desc: '2 tâches simultanées dans le navigateur. Équilibre optimal au quotidien.',
+        },
+        turbo: {
+          desc: 'Parallélisme maximal selon vos cœurs pour accélérer les gros lots dans le navigateur.',
         },
       },
       workflowsTitle: 'Pipelines chaînés',
@@ -276,6 +296,9 @@ export const translations = {
       watchStandaloneDesc:
         'Un navigateur web ne peut pas surveiller vos dossiers disque en arrière-plan pour des raisons de sécurité. Téléchargez Sift Desktop ++ ou Sift Portable (Clé USB) pour activer les dossiers surveillés automatiques.',
       watchStandaloneCta: 'Télécharger Sift Desktop ++ / Clé USB',
+      watchFlowIn: 'Dossier entrant',
+      watchFlowAuto: 'Conversion auto',
+      watchFlowOut: 'Dossier converti',
     },
     standalone: {
       badge: 'Web Local',
@@ -352,27 +375,67 @@ export const translations = {
     },
     hero: {
       eyebrow: 'Convertisseur multi-formats',
-      title: 'Convertissez tous vos fichiers, sans friction.',
-      subtitle:
-        'Images, documents, PDF, données structurées et médias Audio/Vidéo transformés en un instant. Glissez vos fichiers, comparez la compression en direct et récupérez un résultat propre — localement et sans trace.',
-      ctaPrimary: 'Ouvrir le convertisseur',
+      pillStandalone: '100 % dans le navigateur · Zéro envoi serveur',
+      pillStandard: 'Open-source · Local-first',
+      title: 'Convertissez vos fichiers, sans rien envoyer.',
+      titleLine1: 'Convertissez vos fichiers,',
+      titleAccent: 'sans rien envoyer.',
+      subtitleStandalone:
+        'Images, documents PDF / Markdown / HTML / TXT, données JSON / CSV / YAML / XML et archives ZIP — traités directement dans votre navigateur, sans inscription ni limite artificielle.',
+      subtitleStandard:
+        'Images, documents, PDF, données structurées et médias locaux — convertis et compressés sur votre machine, rapidement et sans trace.',
+      ctaPrimary: 'Convertir maintenant',
+      ctaWindows: 'Télécharger Windows (~38 Mo)',
       ctaSecondary: 'Voir les éditions',
       formatsLabel: 'Formats pris en charge',
-      cards: [
+      mediaWindowsPill: '+ Audio/Vidéo sur Windows & Docker',
+      showcase: {
+        originalBadge: 'Original · PNG',
+        sliderLabel: 'Qualité WebP simulée',
+        dragHint: 'Glissez la poignée ou le curseur en direct',
+      },
+      bentoStandalone: [
         {
-          title: 'Multi-fichiers en lot',
+          title: '100 % dans votre navigateur',
           description:
-            'Traitez un fichier isolé ou des dizaines simultanément, avec regroupement automatique en archive .ZIP, renommage par lot ou fusion en un seul PDF.',
+            'Traitement directement dans votre navigateur : aucun fichier ne quitte votre appareil ni ne transite par un serveur.',
         },
         {
-          title: 'Ultra-léger',
+          title: 'Lots, ZIP & fusion PDF',
           description:
-            'Une interface épurée et un moteur modulaire réactif, pensé pour convertir et compresser en quelques secondes sans surcharge ni publicité.',
+            'Convertissez jusqu’à 50 fichiers à la fois, regroupez-les en archive .ZIP ou fusionnez vos images et PDF en un document.',
         },
+        {
+          title: 'Purge EXIF / GPS intégrée',
+          description:
+            'Supprime automatiquement la géolocalisation, le modèle d’appareil et les métadonnées lors du ré-encodage.',
+        },
+        {
+          title: 'Open-source & gratuit',
+          description:
+            'Sans compte, sans publicité et sans suivi. Code source public et téléchargements compilés ouvertement sur GitHub.',
+        },
+      ],
+      bentoStandard: [
         {
           title: '100 % local & privé',
           description:
-            'Vos fichiers restent sur votre appareil, sont nettoyés de leurs métadonnées EXIF/GPS puis automatiquement purgés dès le téléchargement terminé.',
+            'Vos fichiers sont traités directement sur votre machine et automatiquement purgés dès le téléchargement terminé.',
+        },
+        {
+          title: 'Lots, ZIP & fusion PDF',
+          description:
+            'Traitez un fichier isolé ou jusqu’à 50 fichiers ensemble avec renommage dynamique, archive .ZIP ou fusion PDF.',
+        },
+        {
+          title: 'Purge EXIF / GPS intégrée',
+          description:
+            'Supprime automatiquement géolocalisation, modèle d’appareil et métadonnées avant l’export.',
+        },
+        {
+          title: 'Open-source & extensible',
+          description:
+            'Code source public sur GitHub, déploiement Docker en une commande et éditions Windows autonomes.',
         },
       ],
     },
@@ -381,6 +444,8 @@ export const translations = {
       title: 'Transformez vos fichiers avec précision',
       subtitle:
         'Seules les extensions de sortie compatibles avec votre sélection sont proposées automatiquement.',
+      subtitleStandalone:
+        'Glissez vos fichiers ou collez une capture (Ctrl+V) : tout est converti directement dans votre navigateur.',
       apiOfflineBanner:
         'Le moteur local ne répond pas ({url}). Vérifiez qu’il est démarré pour lancer des conversions ou gérer vos presets.',
       retry: 'Réessayer',
@@ -414,14 +479,18 @@ export const translations = {
       engineRequiredDesc:
         'Les fichiers {list} nécessitent le moteur portable FFmpeg pour être convertis ou compressés localement.',
       engineInstallCta: 'Installer FFmpeg',
-      engineStandaloneTitle: 'Audio & Vidéo (FFmpeg) — Éditions locales Windows',
+      engineStandaloneTitle: 'Audio & Vidéo — Éditions locales Windows & Docker',
       engineStandaloneDesc:
-        'Les fichiers {list} utilisent FFmpeg, qui s’exécute localement sur Windows sans upload serveur. Téléchargez Sift Desktop ++ ou Sift Portable (Clé USB) pour les convertir en 1 clic.',
-      engineStandaloneCta: 'Voir Sift Portable & Desktop ++',
+        'Les fichiers {list} nécessitent le moteur média natif disponible en local sur Windows (Desktop ++ ou Clé USB) et via Docker.',
+      engineStandaloneCta: 'Voir Windows & Docker',
       lockedRibbonLabel: 'Audio & Vidéo (module optionnel) :',
       lockedRibbonAction: 'Débloquer avec FFmpeg',
       mediaUnlockTitle: 'Débloquez l’Audio & la Vidéo localement avec FFmpeg',
       mediaUnlockCta: 'Activer Audio & Vidéo',
+      mediaStandaloneTitle: 'Conversion Audio & Vidéo locale sur Windows & Docker',
+      mediaStandaloneDesc:
+        'Le moteur média natif tourne uniquement en local sur Windows (Desktop ++ / Clé USB) ou Docker afin de convertir vos vidéos et pistes audio sans jamais rien envoyer sur un serveur.',
+      mediaStandaloneCta: 'Télécharger Windows',
       mixedTitle: 'Formats incompatibles mélangés',
       mixedDesc:
         'Vous avez combiné des catégories incompatibles ({categories}). Retirez les fichiers d’une autre catégorie pour obtenir des formats de sortie communs.',
@@ -439,7 +508,7 @@ export const translations = {
       },
       optionsTitle: 'Options de conversion',
       qualityLabel: 'Qualité / Compression',
-      qualityHint: 'Appliqué aux images (JPG/PDF) ainsi qu’au débit audio et CRF vidéo.',
+      qualityHint: 'Compression estimée selon le format choisi.',
       qualityEstimateHint: 'Compression estimée selon le format',
       qualityTiers: {
         ultraCompact: 'Ultra-compact',
@@ -456,7 +525,7 @@ export const translations = {
       advancedTitle: 'Options avancées',
       advancedActive: 'Actif',
       resizeLabel: 'Redimensionnement proportionnel',
-      resizeHint: 'Dimensions maximales en pixels pour images et vidéos (sans déformation).',
+      resizeHint: 'Dimensions maximales en pixels pour images (sans déformation).',
       maxWidthLabel: 'Largeur max',
       maxHeightLabel: 'Hauteur max',
       stripMetadataLabel: 'Purger les métadonnées (EXIF / GPS)',
@@ -540,6 +609,8 @@ export const translations = {
       title: 'Suivi de vos conversions locales',
       subtitle:
         'Toutes vos conversions sont enregistrées localement pour mesurer vos gains d’espace.',
+      subtitleStandalone:
+        'Chaque conversion est sauvegardée localement dans ce navigateur pour suivre vos gains d’espace.',
       refresh: 'Actualiser',
       clearAll: 'Vider l’historique',
       confirmClear: 'Confirmer ?',
@@ -554,6 +625,7 @@ export const translations = {
       exportedCsvToast: 'Historique exporté en CSV.',
       exportedJsonToast: 'Historique exporté en JSON.',
       empty: 'Aucune conversion enregistrée pour le moment. Lancez une conversion pour commencer !',
+      emptyCta: 'Lancer une conversion',
       colDate: 'Date',
       colFiles: 'Fichiers',
       colFormats: 'Formats',
@@ -569,68 +641,78 @@ export const translations = {
       sectionTag: 'Téléchargements',
       title: 'Sift sur tous vos supports',
       subtitle:
-        'Du navigateur instantané à la clé USB hors-ligne jusqu’à l’application native Windows.',
-      editions: [
-        {
-          id: 'web',
-          name: 'Sift Web',
-          badge: 'Actif',
-          badgeTone: 'active',
+        'Du navigateur instantané à la clé USB hors-ligne, jusqu’à l’application Windows et Docker.',
+      dockerCopiedToast: 'Commande Docker copiée dans le presse-papiers.',
+      bento: {
+        desktop: {
+          name: 'Sift Desktop ++ (Windows)',
+          badge: 'Recommandé · v3.0',
+          tagline: 'Application Windows rapide, complète & sans droits admin',
+          description:
+            'Pensé pour vos flux quotidiens : convertissez d’un clic droit dans l’Explorateur, débloquez l’Audio & la Vidéo en local et automatisez vos dossiers en arrière-plan.',
+          features: [
+            'Application Windows légère (~38 Mo) sans droits administrateur',
+            'Clic-droit dans l’Explorateur « Convertir avec Sift »',
+            'Dossiers surveillés et pipelines chaînés en arrière-plan',
+            'Mode discret dans la barre des tâches + Audio & Vidéo local',
+          ],
+          cta: 'Télécharger pour Windows (~38 Mo)',
+          secondaryCta: 'Toutes les releases & SHA-256',
+          smartScreenNote:
+            'Compilé publiquement via GitHub Actions. Au premier lancement, Windows SmartScreen peut afficher un avertissement standard car l’installeur open-source n’est pas signé commercialement.',
+        },
+        web: {
+          name: 'Sift Web Local',
+          badge: 'Actif ici',
           tagline: 'Usage immédiat dans votre navigateur',
           description:
-            'Aucune installation requise. Déposez vos fichiers, gérez vos presets locaux et convertissez en lot directement depuis cette interface.',
+            'Idéal pour convertir rapidement depuis n’importe quel poste, sans installation et sans aucun envoi réseau.',
           features: [
-            'Conversion multi-fichiers & export .ZIP',
-            'Comparateur Avant/Après & historique local',
-            'Interface responsive Clair / Sombre, FR / EN',
+            'Traitement 100 % dans votre navigateur, zéro upload',
+            'Images, PDF, documents, données & archives .ZIP',
+            'Presets, pipelines et historique sauvegardés localement',
           ],
-          cta: 'Utiliser maintenant',
-          href: '#converter',
-          external: false,
+          cta: 'Utiliser ici',
         },
-        {
-          id: 'portable',
+        portable: {
           name: 'Sift Portable — Clé USB',
-          badge: 'Disponible · v2.0',
-          badgeTone: 'available',
-          tagline: 'Zéro installation, 100 % hors-ligne (Windows x64)',
+          badge: 'Windows x64 · v2.0',
+          tagline: 'Zéro installation, 100 % hors-ligne',
           description:
-            'Emportez Sift sur n’importe quelle clé USB avec son moteur embarqué et convertissez partout sans droits administrateur.',
+            'Glissez Sift sur une clé USB pour disposer de votre studio de conversion complet sur n’importe quel PC Windows.',
           features: [
-            'Zéro installation — moteur embarqué (sans droits admin)',
-            'Fichiers temporaires dans %TEMP% pour préserver votre clé USB',
-            'Éjection sécurisée en 1 clic (« Quitter (USB) ») & données locales',
-            'Module FFmpeg Audio & Vidéo téléchargeable en 1 clic',
+            'Dézippez et lancez sans installation ni droits admin',
+            'Fichiers temporaires hors clé USB + éjection sécurisée en 1 clic',
+            'Module Audio & Vidéo local téléchargeable en 1 clic',
           ],
-          cta: 'Télécharger pour Windows (.zip)',
-          href: 'https://github.com/CyprienCAV/sift/releases/latest/download/Sift-Portable-win64.zip',
-          external: true,
-          isDirectDownload: true,
-          secondaryCta: 'Voir toutes les releases & empreinte SHA-256',
-          secondaryHref: 'https://github.com/CyprienCAV/sift/releases',
+          cta: 'Télécharger l’archive (.zip)',
+          secondaryCta: 'Releases & SHA-256',
         },
-        {
-          id: 'desktop',
-          name: 'Sift Desktop ++ (PC)',
-          badge: 'Disponible · v3.0',
-          badgeTone: 'available',
-          tagline: 'Application native Windows sans bordures',
+        docker: {
+          name: 'Docker (Auto-hébergé)',
+          badge: 'Dev / Homelab',
+          tagline: 'Déploiement 1 commande sur Linux, NAS ou serveur',
           description:
-            'Pensé pour les flux quotidiens et intensifs : convertissez d’un clic droit dans l’Explorateur Windows, lancez des pipelines chaînés et automatisez vos dossiers en arrière-plan.',
+            'Hébergez Sift sur votre réseau privé ou votre homelab avec tous les formats documents, tableurs et médias.',
           features: [
-            'Application native Windows (installeur utilisateur sans droits admin)',
-            'Zone de notification & dossiers surveillés en arrière-plan',
-            'Clic-droit Explorateur « Convertir avec Sift » sans droits admin',
-            'Pipelines chaînés, palette Ctrl+K & modes Éco / Normal / Turbo',
+            'Conteneurs prêts à l’emploi (interface + moteur complet)',
+            'Persistance locale des presets, pipelines et statistiques',
+            'Aucun service externe requis — 100 % auto-hébergé',
           ],
-          cta: 'Télécharger l’installeur (.exe)',
-          href: 'https://github.com/CyprienCAV/sift/releases/latest/download/Sift-Desktop-Setup.exe',
-          external: true,
-          isDirectDownload: true,
-          secondaryCta: 'Voir toutes les releases & empreinte SHA-256',
-          secondaryHref: 'https://github.com/CyprienCAV/sift/releases',
+          copy: 'Copier',
+          copied: 'Copié',
+          portHint: 'Accessible ensuite sur http://localhost:8080 sur votre machine hôte.',
         },
-      ],
+      },
+    },
+    community: {
+      eyebrow: 'Open-source & Communauté',
+      title: 'Un format manquant, une idée ou un bug ?',
+      subtitle:
+        'Sift est open-source. Signalez un problème ou proposez un nouveau format (AVIF, HEIC, SVG…) directement sur GitHub.',
+      openIssue: 'Ouvrir une issue GitHub',
+      viewReleases: 'Voir les Releases',
+      viewRepo: 'Dépôt GitHub',
     },
     contact: {
       sectionTag: 'Contact & Extensions',
@@ -643,7 +725,7 @@ export const translations = {
       emailLabel: 'Email',
       emailPlaceholder: 'alex@exemple.fr',
       subjectLabel: 'Sujet / Extension souhaitée',
-      subjectPlaceholder: 'Ex : Support du format AVIF, SVG ou HEIC',
+      subjectPlaceholder: 'Ex : Support du format AVIF ou HEIC',
       messageLabel: 'Message',
       messagePlaceholder: 'Décrivez votre besoin, le format attendu ou votre retour…',
       submitButton: 'Envoyer la fiche',
@@ -675,21 +757,28 @@ export const translations = {
     },
     footer: {
       tagline: 'Convertisseur de fichiers multi-formats, rapide, minimaliste et 100 % local.',
+      taglineStandalone: 'Convertisseur de fichiers privé, open-source et 100 % dans votre navigateur.',
+      issues: 'GitHub Issues',
       releases: 'GitHub Releases',
       rights: 'Sift — Convertisseur local open-source, sans cloud et sans trace.',
+      rightsStandalone: 'Sift — 100 % local dans votre navigateur · React & APIs Web',
+      rightsStandard: 'Sift — Propulsé par React, Node.js & SQLite',
     },
   },
   en: {
     meta: {
-      title: 'Sift — Multi-Format File Converter',
+      title: 'Sift — Local, Private & Open-Source File Converter',
     },
     nav: {
       presentation: 'Overview',
       converter: 'Converter',
+      converterShort: 'Convert',
       automation: 'Automation',
       history: 'History',
       downloads: 'Downloads',
+      downloadsShort: 'Download',
       contact: 'Contact',
+      accentColor: 'Accent color',
       themeLight: 'Switch to light mode',
       themeDark: 'Switch to dark mode',
       switchLang: 'Switch language',
@@ -833,6 +922,8 @@ export const translations = {
       title: 'Run batches and watch folders on autopilot',
       subtitle:
         'Tune engine throughput for your machine, trigger multi-step conversion pipelines in one click, and automate watched directories.',
+      subtitleStandalone:
+        'Tune browser parallelism and run reusable multi-step conversion pipelines in one click.',
       tabs: {
         pipelines: 'Pipelines',
         watch: 'Watch Folders',
@@ -840,8 +931,12 @@ export const translations = {
       },
       perfTitle: 'Performance profile',
       perfSubtitle: 'Controls batch concurrency and FFmpeg CPU threads live.',
+      perfSubtitleStandalone:
+        'Controls how many files are processed concurrently inside your browser.',
       cpuCores: '{count} cores detected',
       concurrencyBadge: 'Concurrency: {count}',
+      tasksBadgeStandalone: 'Concurrent tasks: {count}',
+      browserParallelBadge: 'Parallel execution in your browser',
       threadsBadge: 'FFmpeg: {threads} thread(s)',
       threadsAuto: 'FFmpeg: Auto (all cores)',
       profileSavedToast: 'Performance profile "{profile}" activated.',
@@ -857,6 +952,17 @@ export const translations = {
         turbo: {
           name: 'Turbo',
           desc: 'Max parallelism (all CPU cores) + automatic FFmpeg threads for large batches.',
+        },
+      },
+      profilesStandalone: {
+        eco: {
+          desc: '1 concurrent task in your browser. Quiet and battery-friendly.',
+        },
+        normal: {
+          desc: '2 concurrent tasks in your browser. Balanced everyday speed.',
+        },
+        turbo: {
+          desc: 'Max browser parallelism matching your CPU cores for faster large batches.',
         },
       },
       workflowsTitle: 'Chained Pipelines',
@@ -954,6 +1060,9 @@ export const translations = {
       watchStandaloneDesc:
         'Web browsers cannot monitor disk directories in the background for security reasons. Download Sift Desktop ++ or Sift Portable (USB Drive) to enable automatic Watch Folders.',
       watchStandaloneCta: 'Download Sift Desktop ++ / USB',
+      watchFlowIn: 'Inbox folder',
+      watchFlowAuto: 'Auto convert',
+      watchFlowOut: 'Output folder',
     },
     standalone: {
       badge: 'Browser Local',
@@ -1030,27 +1139,67 @@ export const translations = {
     },
     hero: {
       eyebrow: 'Multi-format file converter',
-      title: 'Convert every file, without the friction.',
-      subtitle:
-        'Transform images, documents, PDFs, structured data, and Audio/Video media in seconds. Drop your files, inspect live compression before downloading, and keep full local privacy.',
-      ctaPrimary: 'Open converter',
+      pillStandalone: '100% in your browser · Zero server upload',
+      pillStandard: 'Open-source · Local-first',
+      title: 'Convert your files, without uploading a byte.',
+      titleLine1: 'Convert your files,',
+      titleAccent: 'without uploading a byte.',
+      subtitleStandalone:
+        'Images, PDF / Markdown / HTML / TXT documents, JSON / CSV / YAML / XML data, and ZIP archives — converted and compressed directly in your browser with no account or artificial limits.',
+      subtitleStandard:
+        'Images, documents, PDFs, structured data, and local media — converted and compressed right on your machine with full privacy.',
+      ctaPrimary: 'Convert now',
+      ctaWindows: 'Download Windows (~38 MB)',
       ctaSecondary: 'Explore editions',
       formatsLabel: 'Supported formats',
-      cards: [
+      mediaWindowsPill: '+ Audio/Video on Windows & Docker',
+      showcase: {
+        originalBadge: 'Original · PNG',
+        sliderLabel: 'Simulated WebP quality',
+        dragHint: 'Drag the split handle or quality slider live',
+      },
+      bentoStandalone: [
         {
-          title: 'Batch multi-file',
+          title: '100% in your browser',
           description:
-            'Convert a single file or dozens at once, with automatic .ZIP packaging, batch renaming patterns, or single-PDF merging.',
+            'Processed directly inside your browser: your files never leave your device or touch a remote server.',
         },
         {
-          title: 'Ultra-lightweight',
+          title: 'Batches, ZIP & PDF merge',
           description:
-            'A focused interface paired with a responsive modular engine designed for fast conversions and compression with zero clutter or ads.',
+            'Convert up to 50 files at once, package outputs into .ZIP archives, or merge images and PDFs into one file.',
         },
+        {
+          title: 'Built-in EXIF / GPS strip',
+          description:
+            'Automatically removes GPS coordinates, camera model, and author metadata during re-encoding.',
+        },
+        {
+          title: 'Free & open-source',
+          description:
+            'No signup, no ads, and no tracking. Public source code and transparent releases built on GitHub.',
+        },
+      ],
+      bentoStandard: [
         {
           title: '100% local & private',
           description:
-            'Your files stay on your device, are stripped of EXIF/GPS metadata, and are automatically purged right after download.',
+            'Your files stay on your machine and temporary outputs are automatically purged right after download.',
+        },
+        {
+          title: 'Batches, ZIP & PDF merge',
+          description:
+            'Convert a single file or up to 50 at once with batch renaming, .ZIP packaging, or single-PDF merging.',
+        },
+        {
+          title: 'Built-in EXIF / GPS strip',
+          description:
+            'Automatically strips location, camera model, and author tags before saving your output.',
+        },
+        {
+          title: 'Open-source & extensible',
+          description:
+            'Public GitHub repository, 1-command Docker self-hosting, and standalone Windows editions.',
         },
       ],
     },
@@ -1059,6 +1208,8 @@ export const translations = {
       title: 'Transform files with precision',
       subtitle:
         'Only output formats compatible with your dropped files are shown automatically.',
+      subtitleStandalone:
+        'Drop your files or paste a screenshot (Ctrl+V): everything runs directly inside your browser.',
       apiOfflineBanner:
         'The local engine is unreachable ({url}). Make sure it is running to convert files or manage presets.',
       retry: 'Retry',
@@ -1092,14 +1243,18 @@ export const translations = {
       engineRequiredDesc:
         'Files {list} require the portable FFmpeg engine to be converted or compressed locally.',
       engineInstallCta: 'Install FFmpeg',
-      engineStandaloneTitle: 'Audio & Video (FFmpeg) — Local Windows editions',
+      engineStandaloneTitle: 'Audio & Video — Local Windows & Docker editions',
       engineStandaloneDesc:
-        'Files {list} use FFmpeg, which runs locally on Windows without uploading to a server. Download Sift Desktop ++ or Sift Portable (USB Drive) to convert them in 1 click.',
-      engineStandaloneCta: 'View Sift Portable & Desktop ++',
+        'Files {list} require the native media engine available locally on Windows (Desktop ++ or USB Drive) and Docker.',
+      engineStandaloneCta: 'View Windows & Docker',
       lockedRibbonLabel: 'Audio & Video (optional module):',
       lockedRibbonAction: 'Unlock with FFmpeg',
       mediaUnlockTitle: 'Unlock Audio & Video locally with FFmpeg',
       mediaUnlockCta: 'Enable Audio & Video',
+      mediaStandaloneTitle: 'Local Audio & Video conversion on Windows & Docker',
+      mediaStandaloneDesc:
+        'The native media engine runs strictly locally on Windows (Desktop ++ / USB Drive) or Docker to convert video and audio tracks without uploading anything to a server.',
+      mediaStandaloneCta: 'Download Windows',
       mixedTitle: 'Incompatible formats mixed',
       mixedDesc:
         'You mixed incompatible categories ({categories}). Remove files from other categories to unlock common output formats.',
@@ -1117,7 +1272,7 @@ export const translations = {
       },
       optionsTitle: 'Conversion options',
       qualityLabel: 'Quality / Compression',
-      qualityHint: 'Controls image compression (JPG/PDF) as well as audio bitrate and video CRF.',
+      qualityHint: 'Estimated compression based on the selected format.',
       qualityEstimateHint: 'Estimated compression by format',
       qualityTiers: {
         ultraCompact: 'Ultra-compact',
@@ -1134,7 +1289,7 @@ export const translations = {
       advancedTitle: 'Advanced options',
       advancedActive: 'Active',
       resizeLabel: 'Proportional resize',
-      resizeHint: 'Maximum dimensions in pixels for images and videos (preserves aspect ratio).',
+      resizeHint: 'Maximum dimensions in pixels for images (preserves aspect ratio).',
       maxWidthLabel: 'Max width',
       maxHeightLabel: 'Max height',
       stripMetadataLabel: 'Strip metadata (EXIF / GPS)',
@@ -1218,6 +1373,8 @@ export const translations = {
       title: 'Local conversion activity',
       subtitle:
         'Every conversion is stored locally so you can track files processed and space saved.',
+      subtitleStandalone:
+        'Every conversion is saved locally in this browser so you can track your space savings.',
       refresh: 'Refresh',
       clearAll: 'Clear history',
       confirmClear: 'Confirm?',
@@ -1232,6 +1389,7 @@ export const translations = {
       exportedCsvToast: 'History exported to CSV.',
       exportedJsonToast: 'History exported to JSON.',
       empty: 'No conversions recorded yet. Run a conversion to get started!',
+      emptyCta: 'Start converting',
       colDate: 'Date',
       colFiles: 'Files',
       colFormats: 'Formats',
@@ -1247,68 +1405,78 @@ export const translations = {
       sectionTag: 'Downloads',
       title: 'Sift across every workflow',
       subtitle:
-        'From instant browser access to an offline USB drive edition and native Windows app.',
-      editions: [
-        {
-          id: 'web',
-          name: 'Sift Web',
-          badge: 'Active',
-          badgeTone: 'active',
-          tagline: 'Instant use right in your browser',
+        'From instant browser conversion to an offline USB edition, Windows desktop app, and Docker.',
+      dockerCopiedToast: 'Docker command copied to clipboard.',
+      bento: {
+        desktop: {
+          name: 'Sift Desktop ++ (Windows)',
+          badge: 'Recommended · v3.0',
+          tagline: 'Fast, complete Windows app with no admin rights needed',
           description:
-            'Zero setup needed. Drop files, manage local presets, and run batch conversions directly from this web workspace.',
+            'Built for daily power workflows: convert straight from Windows Explorer right-click, unlock local Audio & Video, and automate background folders.',
           features: [
-            'Batch conversion & automatic .ZIP export',
-            'Before/After comparator & local history',
-            'Responsive Light / Dark & FR / EN interface',
+            'Lightweight Windows app (~38 MB) with no admin privileges',
+            'Windows Explorer right-click "Convert with Sift"',
+            'Background Watch Folders & chained pipelines',
+            'Discreet taskbar tray mode + local Audio & Video',
           ],
-          cta: 'Use now',
-          href: '#converter',
-          external: false,
+          cta: 'Download for Windows (~38 MB)',
+          secondaryCta: 'All releases & SHA-256',
+          smartScreenNote:
+            'Built publicly via GitHub Actions. On first launch, Windows SmartScreen may show a standard warning because this open-source installer is not commercially code-signed.',
         },
-        {
-          id: 'portable',
+        web: {
+          name: 'Sift Browser Local',
+          badge: 'Active here',
+          tagline: 'Instant conversion inside your browser',
+          description:
+            'Ideal for quick conversions on any device with zero installation and zero network uploads.',
+          features: [
+            '100% browser-side processing, zero uploads',
+            'Images, PDF, documents, data & .ZIP archives',
+            'Private presets, pipelines & history stored on this device',
+          ],
+          cta: 'Use right here',
+        },
+        portable: {
           name: 'Sift Portable — USB Drive',
-          badge: 'Available · v2.0',
-          badgeTone: 'available',
-          tagline: 'Zero install, 100% offline (Windows x64)',
+          badge: 'Windows x64 · v2.0',
+          tagline: 'Zero install, 100% offline',
           description:
-            'Carry Sift on any USB drive with its embedded engine and convert files anywhere without administrator rights.',
+            'Keep Sift on any USB flash drive to carry your full offline conversion studio onto any Windows PC.',
           features: [
-            'Zero install — embedded engine (no admin rights)',
-            'Temporary files offloaded to %TEMP% to protect your USB drive',
-            '1-click safe eject ("Quit (USB)") & local storage',
-            '1-click downloadable FFmpeg Audio & Video module',
+            'Unzip and run with no installer or admin rights',
+            'Temporary files kept off the USB drive + 1-click safe eject',
+            '1-click downloadable local Audio & Video module',
           ],
-          cta: 'Download for Windows (.zip)',
-          href: 'https://github.com/CyprienCAV/sift/releases/latest/download/Sift-Portable-win64.zip',
-          external: true,
-          isDirectDownload: true,
-          secondaryCta: 'View all releases & SHA-256 checksum',
-          secondaryHref: 'https://github.com/CyprienCAV/sift/releases',
+          cta: 'Download archive (.zip)',
+          secondaryCta: 'Releases & SHA-256',
         },
-        {
-          id: 'desktop',
-          name: 'Sift Desktop ++ (PC)',
-          badge: 'Available · v3.0',
-          badgeTone: 'available',
-          tagline: 'Frameless native Windows application',
+        docker: {
+          name: 'Docker (Self-Hosted)',
+          badge: 'Dev / Homelab',
+          tagline: '1-command deployment on Linux, NAS, or server',
           description:
-            'Built for everyday and power workflows: convert via Windows Explorer right-click, trigger chained pipelines, and automate background watch folders.',
+            'Self-host Sift on your private network or homelab with full document, spreadsheet, and media support.',
           features: [
-            'Native Windows app (per-user installer, no admin rights)',
-            'System Tray & background Watch Folders automation',
-            'Windows Explorer right-click "Convert with Sift" (no admin rights)',
-            'Chained Pipelines, Ctrl+K palette & Eco / Normal / Turbo modes',
+            'Ready-to-run containers (web UI + full local engine)',
+            'Persistent local presets, pipelines & stats',
+            'Zero external services required — 100% self-hosted',
           ],
-          cta: 'Download installer (.exe)',
-          href: 'https://github.com/CyprienCAV/sift/releases/latest/download/Sift-Desktop-Setup.exe',
-          external: true,
-          isDirectDownload: true,
-          secondaryCta: 'View all releases & SHA-256 checksum',
-          secondaryHref: 'https://github.com/CyprienCAV/sift/releases',
+          copy: 'Copy',
+          copied: 'Copied',
+          portHint: 'Available at http://localhost:8080 on your host machine.',
         },
-      ],
+      },
+    },
+    community: {
+      eyebrow: 'Open-Source & Community',
+      title: 'Missing a format, an idea, or a bug?',
+      subtitle:
+        'Sift is open-source. Report an issue or suggest a new format (AVIF, HEIC, SVG…) directly on GitHub.',
+      openIssue: 'Open a GitHub Issue',
+      viewReleases: 'View Releases',
+      viewRepo: 'GitHub Repository',
     },
     contact: {
       sectionTag: 'Contact & Extensions',
@@ -1321,7 +1489,7 @@ export const translations = {
       emailLabel: 'Email',
       emailPlaceholder: 'alex@example.com',
       subjectLabel: 'Subject / Requested extension',
-      subjectPlaceholder: 'e.g. Add support for AVIF, SVG, or HEIC',
+      subjectPlaceholder: 'e.g. Add support for AVIF or HEIC',
       messageLabel: 'Message',
       messagePlaceholder: 'Describe your use case, desired format, or feedback…',
       submitButton: 'Submit ticket',
@@ -1353,8 +1521,12 @@ export const translations = {
     },
     footer: {
       tagline: 'Fast, minimalist, 100% local multi-format file converter.',
+      taglineStandalone: 'Private, open-source file converter running 100% in your browser.',
+      issues: 'GitHub Issues',
       releases: 'GitHub Releases',
       rights: 'Sift — Local open-source file converter, zero cloud and zero tracking.',
+      rightsStandalone: 'Sift — 100% local in your browser · React & Web APIs',
+      rightsStandard: 'Sift — Powered by React, Node.js & SQLite',
     },
   },
 };

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../api/client.js';
+import { IS_STANDALONE, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
 import { ACCENT_LIST } from '../context/preferencesConfig.js';
@@ -230,14 +230,16 @@ export default function CommandPalette({
     }
 
     // 4. Outils & Moteurs
-    items.push({
-      id: 'tool-open-engines',
-      group: t('palette.groups.tools'),
-      label: t('palette.openFfmpegManager'),
-      keywords: 'ffmpeg audio video mp4 mp3 moteurs engines',
-      icon: Cpu,
-      run: () => onOpenEngines?.(),
-    });
+    if (!IS_STANDALONE) {
+      items.push({
+        id: 'tool-open-engines',
+        group: t('palette.groups.tools'),
+        label: t('palette.openFfmpegManager'),
+        keywords: 'ffmpeg audio video mp4 mp3 moteurs engines',
+        icon: Cpu,
+        run: () => onOpenEngines?.(),
+      });
+    }
 
     if (isTauriDesktop()) {
       items.push({

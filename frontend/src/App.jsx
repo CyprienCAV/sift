@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { IS_STANDALONE, api } from './api/client.js';
 import AutomationSection from './components/AutomationSection.jsx';
 import CommandPalette from './components/CommandPalette.jsx';
+import CommunitySection from './components/CommunitySection.jsx';
 import ContactsSection from './components/ContactsSection.jsx';
 import ConverterSection from './components/ConverterSection.jsx';
 import DesktopShell from './components/DesktopShell.jsx';
@@ -327,11 +328,8 @@ export default function App() {
       ) : (
         <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
           <Navbar
-            apiOnline={apiOnline}
             ffmpegInstalled={ffmpegInstalled}
             onOpenEngines={() => setEnginesModalOpen(true)}
-            onPortableShutdown={handlePortableShutdown}
-            onNotify={notify}
           />
           <main>
             <HeroSection />
@@ -360,8 +358,8 @@ export default function App() {
               refreshKey={historyRefreshKey}
               onNotify={notify}
             />
-            <DownloadsSection />
-            <ContactsSection onNotify={notify} />
+            <DownloadsSection onNotify={notify} />
+            {IS_STANDALONE ? <CommunitySection /> : <ContactsSection onNotify={notify} />}
           </main>
           <Footer />
         </div>

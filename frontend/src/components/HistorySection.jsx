@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../api/client.js';
+import { IS_STANDALONE, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
 
@@ -334,8 +334,17 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
         </div>
       ) : filteredEntries.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center text-sm text-[var(--text-muted)]">
-          <History className="mb-2 h-6 w-6 opacity-40" />
+          <History className="mb-2.5 h-6 w-6 opacity-40" />
           <p>{entries.length === 0 ? t('history.empty') : t('history.noSearchResults')}</p>
+          {entries.length === 0 && !desktopFill && (
+            <a
+              href="#converter"
+              className="sift-btn-secondary mt-4 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
+            >
+              <span>{t('history.emptyCta')}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </a>
+          )}
         </div>
       ) : (
         <div className={`sift-scroll overflow-auto ${desktopFill ? 'min-h-0 flex-1' : ''}`}>
@@ -598,7 +607,7 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
               {t('history.title')}
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-              {t('history.subtitle')}
+              {IS_STANDALONE ? t('history.subtitleStandalone') : t('history.subtitle')}
             </p>
           </div>
 
