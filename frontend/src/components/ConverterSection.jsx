@@ -23,8 +23,14 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL, FALLBACK_FORMATS, api } from '../api/client.js';
+import { FALLBACK_FORMATS, api, getApiBaseUrl } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import {
+  getPendingCliFiles,
+  isTauriDesktop,
+  onOpenFiles,
+  readCliFile,
+} from '../utils/desktopBridge.js';
 import CompareSliderModal from './CompareSliderModal.jsx';
 import PresetModal from './PresetModal.jsx';
 import PresetsPanel from './PresetsPanel.jsx';
@@ -493,7 +499,7 @@ export default function ConverterSection({
     return `${sanitizePreviewSegment(expanded, sampleBase)}.${outExt}`;
   }, [analysis.enrichedFiles, activeTargetFormat, renamePattern]);
 
-  const addFiles = (fileList) => {
+  const addFiles = useCallback((fileList) => {
     const incoming = Array.from(fileList || []);
     if (incoming.length === 0) return;
     setConvertError('');
@@ -513,7 +519,63 @@ export default function ConverterSection({
       }
       return next;
     });
-  };
+  }, []);
+
+  // Chargement automatique des fichiers transmis par le clic-droit Windows (Tauri Desktop ++)
+  useEffect(() => {
+    if (!isTauriDesktop()) return undefined;
+    let cancelled = false;
+
+    const ingestCliPaths = async (paths) => {
+      if (!Array.isArray(paths) || paths.length === 0) return;
+      const loadedFiles = [];
+
+      for (const filePath of paths) {
+        try {
+          const payload = await readCliFile(filePath);
+          if (payload?.name && Array.isArray(payload.bytes)) {
+            const bytes = new Uint8Array(payload.bytes);
+            loadedFiles.push(new File([bytes], payload.name));
+          }
+        } catch {
+          if (!cancelled) {
+            onNotify?.({ type: 'error', message: t('desktop.cliFileError') });
+          }
+        }
+      }
+
+      if (!cancelled && loadedFiles.length > 0) {
+        addFiles(loadedFiles);
+        document.getElementById('converter')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+        onNotify?.({
+          type: 'info',
+          message: t('desktop.cliFilesLoaded', { count: loadedFiles.length }),
+        });
+      }
+    };
+
+    getPendingCliFiles()
+      .then((pending) => {
+        if (!cancelled && pending.length > 0) {
+          ingestCliPaths(pending);
+        }
+      })
+      .catch(() => {});
+
+    const unlisten = onOpenFiles((incomingPaths) => {
+      if (!cancelled) {
+        ingestCliPaths(incomingPaths);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unlisten();
+    };
+  }, [addFiles, onNotify, t]);
 
   const removeFile = (id) => {
     setConvertError('');
@@ -708,7 +770,7 @@ export default function ConverterSection({
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <span>{t('converter.apiOfflineBanner', { url: API_BASE_URL || '/api' })}</span>
+              <span>{t('converter.apiOfflineBanner', { url: getApiBaseUrl() || '/api' })}</span>
             </div>
             <button
               type="button"

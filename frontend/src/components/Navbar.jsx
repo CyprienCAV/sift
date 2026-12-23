@@ -1,8 +1,9 @@
-import { Cpu, Loader2, Menu, Moon, Power, Sun, Usb, X } from 'lucide-react';
+import { Cpu, Loader2, Menu, Minimize2, Monitor, Moon, Power, Sun, Usb, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
+import { hideToTray, isTauriDesktop, quitApp } from '../utils/desktopBridge.js';
 
 const SECTIONS = [
   { id: 'presentation', key: 'nav.presentation' },
@@ -25,9 +26,13 @@ export default function Navbar({
   const [activeSection, setActiveSection] = useState('presentation');
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const [isPortable, setIsPortable] = useState(false);
+  const tauriDesktop = isTauriDesktop();
+  const [runtimeMode, setRuntimeMode] = useState(() => (tauriDesktop ? 'desktop' : 'standard'));
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [shuttingDown, setShuttingDown] = useState(false);
+
+  const isPortable = runtimeMode === 'portable';
+  const isDesktop = runtimeMode === 'desktop';
 
   useEffect(() => {
     let cancelled = false;
@@ -35,11 +40,15 @@ export default function Navbar({
       .getSystemInfo()
       .then((info) => {
         if (!cancelled) {
-          setIsPortable(info?.mode === 'portable');
+          if (info?.mode === 'portable' || info?.mode === 'desktop') {
+            setRuntimeMode(info.mode);
+          } else {
+            setRuntimeMode(isTauriDesktop() ? 'desktop' : 'standard');
+          }
         }
       })
       .catch(() => {
-        if (!cancelled) setIsPortable(false);
+        if (!cancelled) setRuntimeMode(isTauriDesktop() ? 'desktop' : 'standard');
       });
 
     return () => {
@@ -87,9 +96,21 @@ export default function Navbar({
     setMobileOpen(false);
   };
 
+  const handleHideToTray = async () => {
+    try {
+      await hideToTray();
+    } catch {
+      // Ignore hors Tauri
+    }
+  };
+
   const handleConfirmShutdown = async () => {
     setShuttingDown(true);
     try {
+      if (isDesktop && tauriDesktop) {
+        await quitApp();
+        return;
+      }
       await api.shutdownPortableServer();
       setConfirmOpen(false);
       onPortableShutdown?.();
@@ -106,7 +127,7 @@ export default function Navbar({
     <>
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0B1120]/85">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          {/* Marque, Logo & Badge discret USB Portable */}
+          {/* Marque, Logo & Badge discret Mode (USB Portable / Desktop ++) */}
           <div className="flex shrink-0 items-center gap-2.5">
             <a
               id="nav-brand-logo"
@@ -133,6 +154,16 @@ export default function Navbar({
               >
                 <Usb className="h-3 w-3 shrink-0" />
                 <span>{t('portable.badge')}</span>
+              </span>
+            )}
+
+            {isDesktop && (
+              <span
+                id="desktop-mode-badge"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-indigo-200/90 bg-indigo-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+              >
+                <Monitor className="h-3 w-3 shrink-0" />
+                <span>{t('desktop.badge')}</span>
               </span>
             )}
           </div>
@@ -206,6 +237,34 @@ export default function Navbar({
                 <Power className="h-3.5 w-3.5 shrink-0" />
                 <span>{t('portable.quitButton')}</span>
               </button>
+            )}
+
+            {/* Actions discrètes Desktop ++ : réduire dans le tray & quitter complètement */}
+            {isDesktop && (
+              <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
+                {tauriDesktop && (
+                  <button
+                    id="desktop-minimize-tray-btn"
+                    type="button"
+                    onClick={handleHideToTray}
+                    title={t('desktop.minimizeToTray')}
+                    aria-label={t('desktop.minimizeToTray')}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0F172A] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                  >
+                    <Minimize2 className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  id="desktop-quit-btn"
+                  type="button"
+                  onClick={() => setConfirmOpen(true)}
+                  title={t('desktop.quitApp')}
+                  aria-label={t('desktop.quitApp')}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-200/90 bg-red-50/70 text-red-700 transition-colors hover:border-red-300 hover:bg-red-100/80 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20"
+                >
+                  <Power className="h-4 w-4" />
+                </button>
+              </div>
             )}
 
             {/* Switch Langue FR / EN */}
@@ -320,12 +379,41 @@ export default function Navbar({
                   <span>{t('portable.quitButton')}</span>
                 </button>
               )}
+
+              {isDesktop && (
+                <div className="mt-2 flex gap-2">
+                  {tauriDesktop && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        handleHideToTray();
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      <Minimize2 className="h-4 w-4" />
+                      <span>Tray</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      setConfirmOpen(true);
+                    }}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+                  >
+                    <Power className="h-4 w-4" />
+                    <span>{t('desktop.quitApp')}</span>
+                  </button>
+                </div>
+              )}
             </nav>
           </div>
         )}
       </header>
 
-      {/* Modale de confirmation avant arrêt sécurisé USB */}
+      {/* Modale de confirmation avant arrêt sécurisé (USB Portable ou Desktop ++) */}
       {confirmOpen && (
         <div
           id="portable-confirm-modal"
@@ -349,10 +437,10 @@ export default function Navbar({
                   id="portable-confirm-title"
                   className="text-base font-semibold tracking-tight text-[#0F172A] dark:text-white"
                 >
-                  {t('portable.confirmTitle')}
+                  {isDesktop ? t('desktop.confirmTitle') : t('portable.confirmTitle')}
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  {t('portable.confirmMessage')}
+                  {isDesktop ? t('desktop.confirmMessage') : t('portable.confirmMessage')}
                 </p>
               </div>
             </div>
@@ -381,7 +469,9 @@ export default function Navbar({
                 ) : (
                   <>
                     <Power className="h-4 w-4" />
-                    <span>{t('portable.confirmAction')}</span>
+                    <span>
+                      {isDesktop ? t('desktop.confirmAction') : t('portable.confirmAction')}
+                    </span>
                   </>
                 )}
               </button>

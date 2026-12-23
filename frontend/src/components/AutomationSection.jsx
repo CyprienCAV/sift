@@ -6,10 +6,13 @@ import {
   Cpu,
   Edit3,
   FolderOpen,
+  FolderSearch,
   FolderSync,
   Gauge,
   Leaf,
   Loader2,
+  Monitor,
+  MousePointerClick,
   Pause,
   Play,
   Plus,
@@ -23,6 +26,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FALLBACK_FORMATS, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import {
+  getContextMenuStatus,
+  isTauriDesktop,
+  pickFolder,
+  setContextMenuEnabled,
+} from '../utils/desktopBridge.js';
 
 const PROFILE_KEYS = ['eco', 'normal', 'turbo'];
 
@@ -356,6 +365,7 @@ function WorkflowModal({ editingWorkflow, outputFormats, onClose, onSave }) {
 
 function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, onSave }) {
   const { t } = useLanguage();
+  const desktopNative = isTauriDesktop();
   const [name, setName] = useState(editingFolder?.name || '');
   const [sourceDir, setSourceDir] = useState(editingFolder?.source_dir || '');
   const [outputDir, setOutputDir] = useState(editingFolder?.output_dir || '');
@@ -380,6 +390,15 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [saving, onClose]);
+
+  const handleBrowseFolder = async (setter) => {
+    try {
+      const selected = await pickFolder();
+      if (selected) setter(selected);
+    } catch (err) {
+      setError(err?.message || 'Impossible d’ouvrir le sélecteur de dossier.');
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -466,15 +485,28 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
             >
               {t('automation.fieldSourceDir')}
             </label>
-            <input
-              id="watch-source-dir"
-              type="text"
-              required
-              value={sourceDir}
-              onChange={(e) => setSourceDir(e.target.value)}
-              placeholder={t('automation.fieldSourceDirPlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-            />
+            <div className="flex gap-2">
+              <input
+                id="watch-source-dir"
+                type="text"
+                required
+                value={sourceDir}
+                onChange={(e) => setSourceDir(e.target.value)}
+                placeholder={t('automation.fieldSourceDirPlaceholder')}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+              {desktopNative && (
+                <button
+                  id="watch-browse-source-btn"
+                  type="button"
+                  onClick={() => handleBrowseFolder(setSourceDir)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <FolderSearch className="h-3.5 w-3.5 text-[#2563EB] dark:text-blue-400" />
+                  <span>{t('automation.browseFolder')}</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div>
@@ -484,15 +516,28 @@ function WatchFolderModal({ editingFolder, workflows, outputFormats, onClose, on
             >
               {t('automation.fieldOutputDir')}
             </label>
-            <input
-              id="watch-output-dir"
-              type="text"
-              required
-              value={outputDir}
-              onChange={(e) => setOutputDir(e.target.value)}
-              placeholder={t('automation.fieldOutputDirPlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-            />
+            <div className="flex gap-2">
+              <input
+                id="watch-output-dir"
+                type="text"
+                required
+                value={outputDir}
+                onChange={(e) => setOutputDir(e.target.value)}
+                placeholder={t('automation.fieldOutputDirPlaceholder')}
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 font-mono text-xs text-[#0F172A] outline-none focus:border-[#2563EB] dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+              {desktopNative && (
+                <button
+                  id="watch-browse-output-btn"
+                  type="button"
+                  onClick={() => handleBrowseFolder(setOutputDir)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <FolderSearch className="h-3.5 w-3.5 text-[#2563EB] dark:text-blue-400" />
+                  <span>{t('automation.browseFolder')}</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div>
@@ -654,8 +699,16 @@ export default function AutomationSection({
   onConversionSuccess,
 }) {
   const { lang, t } = useLanguage();
+  const desktopNative = isTauriDesktop();
   const runInputRef = useRef(null);
   const pendingWorkflowRef = useRef(null);
+
+  const [contextMenu, setContextMenu] = useState({
+    loading: desktopNative,
+    supported: false,
+    enabled: false,
+    saving: false,
+  });
 
   const [perfConfig, setPerfConfig] = useState({
     performanceProfile: 'normal',
@@ -686,6 +739,55 @@ export default function AutomationSection({
     const cats = Object.values(formatsData.categories || {});
     return Array.from(new Set(cats.flatMap((cat) => cat.outputs || [])));
   }, [formatsData]);
+
+  useEffect(() => {
+    if (!desktopNative) return undefined;
+    let cancelled = false;
+    getContextMenuStatus()
+      .then((status) => {
+        if (!cancelled) {
+          setContextMenu({
+            loading: false,
+            supported: Boolean(status?.supported),
+            enabled: Boolean(status?.enabled),
+            saving: false,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setContextMenu({ loading: false, supported: false, enabled: false, saving: false });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [desktopNative]);
+
+  const handleToggleContextMenu = async () => {
+    if (contextMenu.saving || !contextMenu.supported) return;
+    const nextEnabled = !contextMenu.enabled;
+    setContextMenu((prev) => ({ ...prev, saving: true }));
+    try {
+      const updated = await setContextMenuEnabled(nextEnabled);
+      setContextMenu({
+        loading: false,
+        supported: Boolean(updated?.supported),
+        enabled: Boolean(updated?.enabled),
+        saving: false,
+      });
+      onNotify?.({
+        type: 'success',
+        message: updated?.enabled
+          ? t('automation.contextMenuEnabledToast')
+          : t('automation.contextMenuDisabledToast'),
+      });
+    } catch (err) {
+      setContextMenu((prev) => ({ ...prev, saving: false }));
+      onNotify?.({ type: 'error', message: err?.message || String(err) });
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -1149,6 +1251,75 @@ export default function AutomationSection({
             </div>
           )}
         </div>
+
+        {/* BLOC DESKTOP ++ : Intégration Windows (clic-droit Explorateur HKCU) */}
+        {desktopNative && (
+          <div
+            id="windows-integration-panel"
+            className="rounded-2xl border border-indigo-200/80 bg-indigo-50/45 p-5 sm:p-6 dark:border-indigo-500/25 dark:bg-indigo-950/20"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <Monitor className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                  <h3 className="text-sm font-bold tracking-tight text-[#0F172A] sm:text-base dark:text-white">
+                    {t('automation.windowsIntegrationTitle')}
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  {t('automation.windowsIntegrationSubtitle')}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2563EB]/10 text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400">
+                  <MousePointerClick className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-[#0F172A] sm:text-sm dark:text-white">
+                    {t('automation.contextMenuLabel')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    {contextMenu.loading || contextMenu.supported
+                      ? t('automation.contextMenuHint')
+                      : t('automation.contextMenuUnsupported')}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                id="windows-context-menu-toggle"
+                type="button"
+                role="switch"
+                aria-checked={contextMenu.enabled}
+                disabled={contextMenu.loading || contextMenu.saving || !contextMenu.supported}
+                onClick={handleToggleContextMenu}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
+                  contextMenu.enabled
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {contextMenu.loading || contextMenu.saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      contextMenu.enabled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-500'
+                    }`}
+                  />
+                )}
+                <span>
+                  {contextMenu.enabled
+                    ? t('automation.contextMenuActive')
+                    : t('automation.contextMenuInactive')}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* BLOC 3 : Dossiers surveillés (Watch Folders) + Journal en direct */}
         <div className="space-y-4">

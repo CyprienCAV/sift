@@ -1,5 +1,16 @@
-const rawApiUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
-export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
+export function getApiBaseUrl() {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.__SIFT_API_URL__ === 'string' &&
+    window.__SIFT_API_URL__.trim().length > 0
+  ) {
+    return window.__SIFT_API_URL__.trim().replace(/\/+$/, '');
+  }
+  const rawApiUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:3001';
+  return rawApiUrl.replace(/\/+$/, '');
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 export const FALLBACK_FORMATS = {
   categories: {
@@ -100,7 +111,7 @@ async function requestJson(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...options,
     headers,
   });
@@ -187,7 +198,7 @@ export const api = {
       formData.append('renamePattern', renamePattern.trim());
     }
 
-    const res = await fetch(`${API_BASE_URL}/api/convert`, {
+    const res = await fetch(`${getApiBaseUrl()}/api/convert`, {
       method: 'POST',
       body: formData,
     });
@@ -240,7 +251,7 @@ export const api = {
       formData.append('maxHeight', String(maxHeight).trim());
     }
 
-    const res = await fetch(`${API_BASE_URL}/api/preview-compress`, {
+    const res = await fetch(`${getApiBaseUrl()}/api/preview-compress`, {
       method: 'POST',
       body: formData,
       signal,
@@ -332,7 +343,7 @@ export const api = {
       formData.append('files', file);
     }
 
-    const res = await fetch(`${API_BASE_URL}/api/workflows/${encodeURIComponent(id)}/run`, {
+    const res = await fetch(`${getApiBaseUrl()}/api/workflows/${encodeURIComponent(id)}/run`, {
       method: 'POST',
       body: formData,
     });
