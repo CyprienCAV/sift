@@ -10,9 +10,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
-};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::backend::BackendProcess;
@@ -210,107 +208,107 @@ fn quit_app(app: AppHandle) {
 }
 
 pub fn run() {
-    let app = tauri::Builder::default()
-        .manage(CliFileState::default())
-        .manage(AppLifecycleState::default())
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            let added = app
-                .try_state::<CliFileState>()
-                .map(|state| state.register_args(&argv, false))
-                .unwrap_or_default();
-            focus_main_window(app);
-            if !added.is_empty() {
-                let _ = app.emit("sift://open-files", &added);
-            }
-        }))
-        .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![
-            get_backend_info,
-            get_pending_cli_files,
-            read_cli_file,
-            context_menu::get_context_menu_status,
-            context_menu::set_context_menu_enabled,
-            pick_folder,
-            hide_to_tray,
-            quit_app,
-        ])
-        .setup(|app| {
-            // Enregistre les fichiers éventuellement passés au lancement (clic-droit Windows)
-            let initial_args: Vec<String> = std::env::args().collect();
-            app.state::<CliFileState>()
-                .register_args(&initial_args, true);
+    let app =
+        tauri::Builder::default()
+            .manage(CliFileState::default())
+            .manage(AppLifecycleState::default())
+            .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+                let added = app
+                    .try_state::<CliFileState>()
+                    .map(|state| state.register_args(&argv, false))
+                    .unwrap_or_default();
+                focus_main_window(app);
+                if !added.is_empty() {
+                    let _ = app.emit("sift://open-files", &added);
+                }
+            }))
+            .plugin(tauri_plugin_dialog::init())
+            .invoke_handler(tauri::generate_handler![
+                get_backend_info,
+                get_pending_cli_files,
+                read_cli_file,
+                context_menu::get_context_menu_status,
+                context_menu::set_context_menu_enabled,
+                pick_folder,
+                hide_to_tray,
+                quit_app,
+            ])
+            .setup(|app| {
+                // Enregistre les fichiers éventuellement passés au lancement (clic-droit Windows)
+                let initial_args: Vec<String> = std::env::args().collect();
+                app.state::<CliFileState>()
+                    .register_args(&initial_args, true);
 
-            // Démarre le backend Node embarqué sur un port local dédié
-            let backend = BackendProcess::start(app.handle())
-                .map_err(|err| Box::<dyn std::error::Error>::from(err))?;
-            let api_url_json = serde_json::to_string(&backend.api_url)?;
-            let init_script = format!(
-                "window.__SIFT_API_URL__ = {api_url_json}; window.__SIFT_DESKTOP__ = true;"
-            );
-            app.manage(backend);
+                // Démarre le backend Node embarqué sur un port local dédié
+                let backend = BackendProcess::start(app.handle())
+                    .map_err(|err| Box::<dyn std::error::Error>::from(err))?;
+                let api_url_json = serde_json::to_string(&backend.api_url)?;
+                let init_script = format!(
+                    "window.__SIFT_API_URL__ = {api_url_json}; window.__SIFT_DESKTOP__ = true;"
+                );
+                app.manage(backend);
 
-            // Crée la fenêtre principale avec injection préalable de l'URL backend locale
-            let window =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                    .title("Sift — Desktop ++")
-                    .inner_size(1280.0, 840.0)
-                    .min_inner_size(960.0, 640.0)
-                    .resizable(true)
+                // Crée la fenêtre principale sans bordures depuis tauri.conf.json avec injection de l'URL backend
+                let window_config =
+                    app.config().app.windows.first().cloned().ok_or(
+                        "Configuration de fenêtre 'main' introuvable dans tauri.conf.json",
+                    )?;
+                let window = WebviewWindowBuilder::from_config(app, &window_config)?
                     .initialization_script(&init_script)
                     .build()?;
 
-            // Fermer la fenêtre réduit dans la zone de notification pour maintenir les Watch Folders actifs
-            let app_handle = app.handle().clone();
-            window.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    let is_quitting = app_handle
-                        .try_state::<AppLifecycleState>()
-                        .map(|s| s.is_quitting())
-                        .unwrap_or(false);
-                    if !is_quitting {
-                        api.prevent_close();
-                        if let Some(win) = app_handle.get_webview_window("main") {
-                            let _ = win.hide();
+                // Fermer la fenêtre réduit dans la zone de notification pour maintenir les Watch Folders actifs
+                let app_handle = app.handle().clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        let is_quitting = app_handle
+                            .try_state::<AppLifecycleState>()
+                            .map(|s| s.is_quitting())
+                            .unwrap_or(false);
+                        if !is_quitting {
+                            api.prevent_close();
+                            if let Some(win) = app_handle.get_webview_window("main") {
+                                let _ = win.hide();
+                            }
                         }
-                    }
-                }
-            });
-
-            // Zone de notification (System Tray)
-            let open_item = MenuItem::with_id(app, "open", "Ouvrir Sift", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quitter Sift", true, None::<&str>)?;
-            let tray_menu = Menu::with_items(app, &[&open_item, &quit_item])?;
-
-            let mut tray_builder = TrayIconBuilder::with_id("sift-tray")
-                .menu(&tray_menu)
-                .tooltip("Sift — Desktop ++")
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "open" => focus_main_window(app),
-                    "quit" => shutdown_and_exit(app),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        focus_main_window(tray.app_handle());
                     }
                 });
 
-            if let Some(icon) = app.default_window_icon().cloned() {
-                tray_builder = tray_builder.icon(icon);
-            }
+                // Zone de notification (System Tray)
+                let open_item = MenuItem::with_id(app, "open", "Ouvrir Sift", true, None::<&str>)?;
+                let quit_item = MenuItem::with_id(app, "quit", "Quitter Sift", true, None::<&str>)?;
+                let tray_menu = Menu::with_items(app, &[&open_item, &quit_item])?;
 
-            tray_builder.build(app)?;
+                let mut tray_builder = TrayIconBuilder::with_id("sift-tray")
+                    .menu(&tray_menu)
+                    .tooltip("Sift — Desktop ++")
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(|app, event| match event.id().as_ref() {
+                        "open" => focus_main_window(app),
+                        "quit" => shutdown_and_exit(app),
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            focus_main_window(tray.app_handle());
+                        }
+                    });
 
-            Ok(())
-        })
-        .build(tauri::generate_context!())
-        .expect("Erreur lors de l'initialisation de Sift Desktop ++");
+                if let Some(icon) = app.default_window_icon().cloned() {
+                    tray_builder = tray_builder.icon(icon);
+                }
+
+                tray_builder.build(app)?;
+
+                Ok(())
+            })
+            .build(tauri::generate_context!())
+            .expect("Erreur lors de l'initialisation de Sift Desktop ++");
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
