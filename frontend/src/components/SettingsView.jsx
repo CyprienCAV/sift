@@ -255,7 +255,7 @@ export default function SettingsView({
 
         <div
           role="tablist"
-          className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
+          className="sift-inset-highlight flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
         >
           {TABS.map((tab) => {
             const Icon = tab.icon;
@@ -271,15 +271,14 @@ export default function SettingsView({
                 className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   active
                     ? 'text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="settings-tab-pill"
                     transition={{ type: 'spring', stiffness: 520, damping: 36 }}
-                    className="absolute inset-0 rounded-lg border border-[var(--border-hover)]"
-                    style={{ backgroundColor: 'var(--accent-soft)' }}
+                    className="sift-inset-highlight absolute inset-0 rounded-lg bg-[var(--bg-card)] shadow-sm"
                   />
                 )}
                 <Icon
@@ -299,17 +298,17 @@ export default function SettingsView({
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.14 }}
+              initial={{ opacity: 0, y: 7, filter: 'blur(2px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -4, filter: 'blur(2px)' }}
+              transition={{ duration: 0.16 }}
               className="space-y-4"
             >
               {/* ONGLET 1 : APPARENCE */}
               {activeTab === 'appearance' && (
                 <>
                   {/* Thème : Sombre / Clair / Système */}
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">
                       {t('settings.themeTitle')}
                     </h3>
@@ -354,7 +353,7 @@ export default function SettingsView({
                   </div>
 
                   {/* Couleur d'accentuation (5 choix) */}
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">
                       {t('settings.accentTitle')}
                     </h3>
@@ -392,7 +391,7 @@ export default function SettingsView({
 
                   {/* Densité & Animations */}
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                       <h3 className="text-sm font-bold text-[var(--text-primary)]">
                         {t('settings.densityTitle')}
                       </h3>
@@ -424,7 +423,7 @@ export default function SettingsView({
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                       <h3 className="text-sm font-bold text-[var(--text-primary)]">
                         {t('settings.animationsTitle')}
                       </h3>
@@ -463,7 +462,7 @@ export default function SettingsView({
               {activeTab === 'general' && (
                 <>
                   {/* Langue FR / EN */}
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="flex items-start gap-3">
                         <div
@@ -510,7 +509,7 @@ export default function SettingsView({
 
                   {/* Comportement à la fermeture (Desktop) */}
                   {runtimeMode === 'desktop' && (
-                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                       <h3 className="text-sm font-bold text-[var(--text-primary)]">
                         {t('settings.closeBehaviorTitle')}
                       </h3>
@@ -549,7 +548,7 @@ export default function SettingsView({
                   )}
 
                   {/* Qualité par défaut */}
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-bold text-[var(--text-primary)]">
@@ -600,7 +599,7 @@ export default function SettingsView({
               {/* ONGLET 3 : PERFORMANCE & MOTEURS */}
               {activeTab === 'performance' && (
                 <>
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">
                       {t('automation.perfTitle')}
                     </h3>
@@ -650,7 +649,7 @@ export default function SettingsView({
                   </div>
 
                   {/* Module FFmpeg Audio / Vidéo */}
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-start gap-3">
                         <div
@@ -694,7 +693,7 @@ export default function SettingsView({
                   </div>
 
                   {/* Gestion de l'historique local */}
-                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-bold text-[var(--text-primary)]">
@@ -817,7 +816,7 @@ export default function SettingsView({
 
               {/* ONGLET 5 : À PROPOS */}
               {activeTab === 'about' && (
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-6">
+                <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-6">
                   <div className="flex flex-wrap items-center gap-4">
                     <SiftLogo size={52} />
                     <div>

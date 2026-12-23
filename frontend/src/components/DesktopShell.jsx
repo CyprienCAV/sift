@@ -1,6 +1,6 @@
 import {
   ArrowLeftRight,
-  Command,
+  HardDrive,
   History,
   Loader2,
   Moon,
@@ -32,9 +32,22 @@ function readInitialCollapsed() {
   }
 }
 
+function formatSavedBytes(bytes, lang) {
+  const num = Math.max(0, Number(bytes || 0));
+  const unitB = lang === 'en' ? 'B' : 'o';
+  const unitKB = lang === 'en' ? 'KB' : 'Ko';
+  const unitMB = lang === 'en' ? 'MB' : 'Mo';
+  const unitGB = lang === 'en' ? 'GB' : 'Go';
+  if (num < 1024) return `${num} ${unitB}`;
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} ${unitKB}`;
+  if (num < 1024 * 1024 * 1024) return `${(num / (1024 * 1024)).toFixed(2)} ${unitMB}`;
+  return `${(num / (1024 * 1024 * 1024)).toFixed(2)} ${unitGB}`;
+}
+
 /**
  * Coquille applicative native plein écran (Desktop ++ et USB Portable).
- * Zéro scroll global sur le body, sidebar fixe rétractable et transitions fluides entre les 4 vues.
+ * Profondeur en couches (grain subtil + halo ambiant --accent), zéro doublon Ctrl K,
+ * mini-widget d'espace économisé et transitions floutées fluides entre les 4 vues.
  */
 export default function DesktopShell({
   runtimeMode,
@@ -42,13 +55,15 @@ export default function DesktopShell({
   onSelectView,
   apiOnline,
   activeWatchCount,
+  totalSavedBytes = 0,
+  converting = false,
   onOpenCommandPalette,
   onPortableShutdown,
   onNotify,
   children,
 }) {
-  const { t } = useLanguage();
-  const { isDark, toggleTheme, isCompact } = usePreferences();
+  const { lang, t } = useLanguage();
+  const { isDark, toggleTheme, isCompact, reducedMotion } = usePreferences();
   const [collapsed, setCollapsed] = useState(readInitialCollapsed);
   const [shuttingDown, setShuttingDown] = useState(false);
 
@@ -61,15 +76,16 @@ export default function DesktopShell({
   }, [collapsed]);
 
   const navItems = [
-    { id: 'converter', label: t('shell.nav.converter'), icon: ArrowLeftRight },
+    { id: 'converter', label: t('shell.nav.converter'), icon: ArrowLeftRight, shortcut: 'Ctrl+1' },
     {
       id: 'automation',
       label: t('shell.nav.automation'),
       icon: Workflow,
+      shortcut: 'Ctrl+2',
       badge: activeWatchCount > 0 ? activeWatchCount : null,
     },
-    { id: 'history', label: t('shell.nav.history'), icon: History },
-    { id: 'settings', label: t('shell.nav.settings'), icon: Settings },
+    { id: 'history', label: t('shell.nav.history'), icon: History, shortcut: 'Ctrl+3' },
+    { id: 'settings', label: t('shell.nav.settings'), icon: Settings, shortcut: 'Ctrl+4' },
   ];
 
   const activeNav = navItems.find((item) => item.id === activeView) || navItems[0];
@@ -92,26 +108,31 @@ export default function DesktopShell({
 
   const statusText = !apiOnline
     ? t('shell.statusOffline')
-    : activeWatchCount > 0
-      ? t('shell.statusWatching').replace('{count}', String(activeWatchCount))
-      : t('shell.statusReady');
+    : converting
+      ? t('converter.convertingButton')
+      : activeWatchCount > 0
+        ? t('shell.statusWatching').replace('{count}', String(activeWatchCount))
+        : t('shell.statusReady');
+
+  const savedLabel = formatSavedBytes(totalSavedBytes, lang);
 
   return (
     <div
       id="sift-desktop-shell"
-      className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]"
+      className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]"
     >
       {/* Barre supérieure : TitleBar frameless en Desktop ++, barre compacte USB en Portable */}
       {runtimeMode === 'desktop' ? (
         <TitleBar
           activeViewLabel={activeNav.label}
+          converting={converting}
           onOpenCommandPalette={onOpenCommandPalette}
           onNotify={onNotify}
         />
       ) : (
-        <header className="flex h-[42px] shrink-0 select-none items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5">
+        <header className="sift-inset-highlight relative z-20 flex h-[42px] shrink-0 select-none items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5">
           <div className="flex items-center gap-2 text-xs">
-            <SiftLogo size={20} />
+            <SiftLogo size={20} interactive converting={converting} />
             <span className="text-[13px] font-semibold tracking-tight">Sift</span>
             <span
               className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold"
@@ -126,10 +147,10 @@ export default function DesktopShell({
             id="titlebar-command-trigger"
             type="button"
             onClick={onOpenCommandPalette}
-            className="hidden h-[26px] w-full max-w-[260px] items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 text-[11px] text-[var(--text-muted)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] sm:flex"
+            className="sift-inset-highlight hidden h-[26px] w-full max-w-[270px] items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] sm:flex"
           >
             <span className="flex items-center gap-1.5 truncate">
-              <Search className="h-3 w-3 shrink-0 opacity-70" />
+              <Search className="h-3 w-3 shrink-0 opacity-75" />
               <span className="truncate">{t('titlebar.searchPlaceholder')}</span>
             </span>
             <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 font-mono text-[10px]">
@@ -154,13 +175,13 @@ export default function DesktopShell({
       )}
 
       {/* Corps plein écran : Sidebar gauche fixe + Vue unique active */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <motion.aside
           id="sift-sidebar"
           initial={false}
           animate={{ width: collapsed ? 64 : 220 }}
           transition={{ type: 'spring', stiffness: 420, damping: 36 }}
-          className="flex shrink-0 flex-col justify-between overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]"
+          className="relative z-10 flex shrink-0 flex-col justify-between overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]"
         >
           {/* En-tête de sidebar + navigation */}
           <div className="flex flex-col gap-1 p-2">
@@ -179,7 +200,7 @@ export default function DesktopShell({
                 onClick={() => setCollapsed((prev) => !prev)}
                 title={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
                 aria-label={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06]"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
               >
                 {collapsed ? (
                   <PanelLeftOpen className="h-3.5 w-3.5" />
@@ -199,20 +220,20 @@ export default function DesktopShell({
                     id={`sidebar-nav-${item.id}`}
                     type="button"
                     onClick={() => onSelectView(item.id)}
-                    title={collapsed ? item.label : undefined}
-                    className={`relative flex w-full items-center gap-2.5 rounded-lg text-left text-[13px] font-medium transition-colors ${
+                    title={`${item.label} (${item.shortcut})`}
+                    className={`group relative flex w-full items-center gap-2.5 rounded-lg text-left text-[13px] font-medium transition-colors ${
                       collapsed ? 'justify-center px-0' : 'px-2.5'
                     } ${isCompact ? 'py-1.5' : 'py-2'} ${
                       isActive
                         ? 'text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.04]'
+                        : 'text-[var(--text-secondary)] hover:bg-black/[0.045] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.05]'
                     }`}
                   >
                     {isActive ? (
                       <motion.span
                         layoutId="sidebar-active-pill"
                         transition={{ type: 'spring', stiffness: 500, damping: 36 }}
-                        className="pointer-events-none absolute inset-0 rounded-lg border border-[var(--border-hover)]"
+                        className="sift-inset-highlight pointer-events-none absolute inset-0 rounded-lg border border-[var(--border-hover)]"
                         style={{ backgroundColor: 'var(--accent-soft)' }}
                       />
                     ) : null}
@@ -221,12 +242,15 @@ export default function DesktopShell({
                         layoutId="sidebar-active-bar"
                         transition={{ type: 'spring', stiffness: 500, damping: 36 }}
                         className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full"
-                        style={{ backgroundColor: 'var(--accent)' }}
+                        style={{
+                          backgroundColor: 'var(--accent)',
+                          boxShadow: '0 0 8px var(--accent-ring)',
+                        }}
                       />
                     ) : null}
 
                     <Icon
-                      className="relative z-10 h-4 w-4 shrink-0"
+                      className="relative z-10 h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105"
                       style={isActive ? { color: 'var(--accent)' } : undefined}
                     />
                     {!collapsed ? (
@@ -249,57 +273,66 @@ export default function DesktopShell({
             </nav>
           </div>
 
-          {/* Pied de sidebar : statut vivant + raccourci Ctrl K + switch thème rapide */}
+          {/* Pied de sidebar : statut vivant + mini-widget Espace économisé + switch thème */}
           <div className="flex flex-col gap-1.5 border-t border-[var(--border-subtle)] p-2">
             {/* Statut moteur local */}
             <div
               title={statusText}
-              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-[var(--text-secondary)] ${
+              className={`flex items-center gap-2 rounded-lg px-2 py-1 text-[11px] text-[var(--text-secondary)] ${
                 collapsed ? 'justify-center px-0' : ''
               }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span
                   className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-55 ${
-                    apiOnline ? 'bg-emerald-400' : 'bg-amber-400'
+                    !apiOnline ? 'bg-amber-400' : converting ? 'bg-sky-400' : 'bg-emerald-400'
                   }`}
                 />
                 <span
                   className={`relative inline-flex h-2 w-2 rounded-full ${
-                    apiOnline ? 'bg-emerald-500' : 'bg-amber-500'
+                    !apiOnline ? 'bg-amber-500' : converting ? 'bg-sky-500' : 'bg-emerald-500'
                   }`}
                 />
               </span>
               {!collapsed ? <span className="truncate font-medium">{statusText}</span> : null}
             </div>
 
-            {/* Raccourci Ctrl K + Thème */}
+            {/* Mini-widget Espace économisé (sans doublon Ctrl K) + Thème */}
             <div
-              className={`flex items-center gap-1 ${collapsed ? 'flex-col' : 'justify-between'}`}
+              className={`flex items-center gap-1.5 ${collapsed ? 'flex-col' : 'justify-between'}`}
             >
               <button
+                id="sidebar-saved-widget"
                 type="button"
-                onClick={onOpenCommandPalette}
-                title={t('shell.openCommandPalette')}
-                className={`inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] ${
-                  collapsed ? 'h-8 w-8 justify-center' : 'h-8 flex-1 justify-between px-2.5'
+                onClick={() => onSelectView('history')}
+                title={`${t('shell.savedSpaceLabel')} : ${savedLabel}`}
+                className={`sift-inset-highlight group flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-left transition-colors hover:border-[var(--border-hover)] ${
+                  collapsed ? 'h-8 w-8 justify-center' : 'min-w-0 flex-1 px-2.5 py-1.5'
                 }`}
               >
-                <span className="inline-flex items-center gap-1.5">
-                  <Command className="h-3.5 w-3.5" />
-                  {!collapsed ? <span>{t('shell.commands')}</span> : null}
-                </span>
+                <HardDrive
+                  className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:scale-105"
+                  style={{ color: totalSavedBytes > 0 ? '#10b981' : 'var(--accent)' }}
+                />
                 {!collapsed ? (
-                  <kbd className="font-mono text-[10px] text-[var(--text-muted)]">Ctrl K</kbd>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[10px] font-medium leading-tight text-[var(--text-muted)]">
+                      {t('shell.savedSpaceLabel')}
+                    </p>
+                    <p className="truncate font-mono text-[11px] font-bold leading-tight text-[var(--text-primary)] tabular-nums">
+                      {savedLabel}
+                    </p>
+                  </div>
                 ) : null}
               </button>
 
               <button
+                id="sidebar-theme-toggle"
                 type="button"
                 onClick={toggleTheme}
                 title={isDark ? t('nav.themeLight') : t('nav.themeDark')}
                 aria-label={isDark ? t('nav.themeLight') : t('nav.themeDark')}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+                className="sift-btn-secondary inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
               </button>
@@ -307,20 +340,37 @@ export default function DesktopShell({
           </div>
         </motion.aside>
 
-        {/* Conteneur principal : une seule vue affichée à la fois avec transition fluide */}
+        {/* Conteneur principal : grain tactile + halo ambiant --accent + transition floutée */}
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeView}
-              initial={{ opacity: 0, y: 7 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -5 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="flex h-full min-h-0 w-full flex-col overflow-hidden"
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          <div aria-hidden="true" className="sift-ambient-glow absolute inset-0 z-0" />
+          <div aria-hidden="true" className="sift-noise-overlay absolute inset-0 z-0" />
+
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeView}
+                initial={
+                  reducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: 8, filter: 'blur(2px)' }
+                }
+                animate={
+                  reducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, y: 0, filter: 'blur(0px)' }
+                }
+                exit={
+                  reducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -5, filter: 'blur(2px)' }
+                }
+                transition={{ duration: reducedMotion ? 0.1 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="flex h-full min-h-0 w-full flex-col overflow-hidden"
+              >
+                {children}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </main>
       </div>
     </div>

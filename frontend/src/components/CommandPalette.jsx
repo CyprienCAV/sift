@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Cpu,
+  FolderOpen,
   Gauge,
   History,
   Layers,
@@ -28,7 +29,7 @@ import {
 } from '../utils/desktopBridge.js';
 
 /**
- * Palette de commandes globale (Ctrl+K / Cmd+K) style Raycast / Linear.
+ * Palette de commandes globale (Ctrl+K / Cmd+K) avec raccourcis clavier affichés.
  */
 export default function CommandPalette({
   isOpen,
@@ -48,10 +49,9 @@ export default function CommandPalette({
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
-  const handleOpenFocus = () => {
+  const handleOpenReset = () => {
     setQuery('');
     setSelectedIndex(0);
-    setTimeout(() => inputRef.current?.focus(), 20);
   };
 
   useEffect(() => {
@@ -63,40 +63,58 @@ export default function CommandPalette({
   const allCommands = useMemo(() => {
     const items = [];
 
-    // 1. Navigation
+    // 1. Navigation (avec badges Ctrl+1..4 en mode Desktop)
     if (isDesktopShell) {
       items.push(
         {
           id: 'nav-converter',
           group: t('palette.groups.navigation'),
           label: t('shell.nav.converter'),
-          keywords: 'convertir convert studio image pdf zip',
+          keywords: 'convertir convert studio image pdf zip ctrl+1',
           icon: ArrowLeftRight,
+          shortcut: 'Ctrl+1',
           run: () => onSelectView?.('converter'),
         },
         {
           id: 'nav-automation',
           group: t('palette.groups.navigation'),
           label: t('shell.nav.automation'),
-          keywords: 'automatisation pipelines workflows watch folders dossiers',
+          keywords: 'automatisation pipelines workflows watch folders dossiers ctrl+2',
           icon: Workflow,
+          shortcut: 'Ctrl+2',
           run: () => onSelectView?.('automation'),
         },
         {
           id: 'nav-history',
           group: t('palette.groups.navigation'),
           label: t('shell.nav.history'),
-          keywords: 'historique history stats csv json',
+          keywords: 'historique history stats csv json ctrl+3',
           icon: History,
+          shortcut: 'Ctrl+3',
           run: () => onSelectView?.('history'),
         },
         {
           id: 'nav-settings',
           group: t('palette.groups.navigation'),
           label: t('shell.nav.settings'),
-          keywords: 'reglages settings parametres theme langue accent',
+          keywords: 'reglages settings parametres theme langue accent ctrl+4',
           icon: Settings,
+          shortcut: 'Ctrl+4',
           run: () => onSelectView?.('settings'),
+        },
+        {
+          id: 'action-open-files',
+          group: t('palette.groups.tools'),
+          label: t('palette.openFilePicker'),
+          keywords: 'ouvrir fichier parcourir browse open files ctrl+o',
+          icon: FolderOpen,
+          shortcut: 'Ctrl+O',
+          run: () => {
+            onSelectView?.('converter');
+            setTimeout(() => {
+              document.getElementById('converter-file-input')?.click();
+            }, 80);
+          },
         },
       );
     } else {
@@ -323,7 +341,6 @@ export default function CommandPalette({
     }
   }, [safeIndex]);
 
-  // Group filtered commands while keeping flat index alignment
   const groupedSections = useMemo(() => {
     const map = new Map();
     filtered.forEach((cmd, flatIndex) => {
@@ -334,7 +351,7 @@ export default function CommandPalette({
   }, [filtered]);
 
   return (
-    <AnimatePresence onExitComplete={handleOpenFocus}>
+    <AnimatePresence onExitComplete={handleOpenReset}>
       {isOpen ? (
         <motion.div
           id="sift-command-palette"
@@ -355,11 +372,11 @@ export default function CommandPalette({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -6 }}
             transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] shadow-[0_24px_80px_rgba(0,0,0,0.45)]"
+            className="sift-elevated w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] shadow-[0_24px_80px_rgba(0,0,0,0.48)]"
           >
             {/* Barre de recherche */}
             <div className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3">
-              <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+              <Search className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
               <input
                 ref={inputRef}
                 id="command-palette-input"
@@ -372,7 +389,7 @@ export default function CommandPalette({
                 placeholder={t('palette.searchPlaceholder')}
                 className="w-full bg-transparent text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
               />
-              <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+              <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
                 Esc
               </kbd>
             </div>
@@ -434,6 +451,11 @@ export default function CommandPalette({
                                   style={{ backgroundColor: 'var(--accent)' }}
                                 />
                               )}
+                              {cmd.shortcut && (
+                                <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                                  {cmd.shortcut}
+                                </kbd>
+                              )}
                               {cmd.badge && (
                                 <span className="rounded bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                                   {cmd.badge}
@@ -449,17 +471,27 @@ export default function CommandPalette({
               )}
             </div>
 
-            {/* Pied de palette */}
-            <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 text-[11px] text-[var(--text-muted)]">
+            {/* Pied de palette avec mémo raccourcis */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 text-[10px] text-[var(--text-muted)]">
               <div className="flex items-center gap-3">
                 <span>
-                  <kbd className="font-mono">↑↓</kbd> {t('palette.hintNavigate')}
+                  <kbd className="font-mono text-[var(--text-secondary)]">↑↓</kbd>{' '}
+                  {t('palette.hintNavigate')}
                 </span>
                 <span>
-                  <kbd className="font-mono">↵</kbd> {t('palette.hintRun')}
+                  <kbd className="font-mono text-[var(--text-secondary)]">↵</kbd>{' '}
+                  {t('palette.hintRun')}
                 </span>
               </div>
-              <span className="font-mono text-[10px]">Ctrl K</span>
+              {isDesktopShell ? (
+                <div className="flex items-center gap-2.5 font-mono">
+                  <span>Ctrl+V {t('palette.hintPaste')}</span>
+                  <span>·</span>
+                  <span>Ctrl+↵ {t('palette.hintConvert')}</span>
+                </div>
+              ) : (
+                <span className="font-mono">Ctrl K</span>
+              )}
             </div>
           </motion.div>
         </motion.div>

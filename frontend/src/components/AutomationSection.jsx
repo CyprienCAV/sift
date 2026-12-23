@@ -1033,7 +1033,7 @@ export default function AutomationSection({
   const renderPerformanceBlock = () => (
     <div
       id="performance-profile-panel"
-      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
+      className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -1044,19 +1044,19 @@ export default function AutomationSection({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-medium text-[var(--text-secondary)] tabular-nums">
+          <span className="sift-inset-highlight inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-medium text-[var(--text-secondary)] tabular-nums">
             <Cpu className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
             <span>{t('automation.cpuCores', { count: perfConfig.cpuCount })}</span>
           </span>
           <span
             id="perf-active-concurrency"
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
+            className="sift-inset-highlight rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
           >
             {t('automation.concurrencyBadge', { count: perfConfig.concurrency })}
           </span>
           <span
             id="perf-active-threads"
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
+            className="sift-inset-highlight rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
           >
             {perfConfig.ffmpegThreads === 0
               ? t('automation.threadsAuto')
@@ -1066,16 +1066,20 @@ export default function AutomationSection({
       </div>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        {PROFILE_KEYS.map((id) => {
+        {PROFILE_KEYS.map((id, idx) => {
           const active = perfConfig.performanceProfile === id;
           return (
-            <button
+            <motion.button
               key={id}
               id={`perf-profile-${id}`}
               type="button"
               disabled={savingPerf}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.04, duration: 0.18 }}
+              whileTap={{ scale: 0.985 }}
               onClick={() => handleSelectProfile(id)}
-              className={`flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
+              className={`sift-inset-highlight flex flex-col items-start rounded-xl border p-4 text-left transition-all ${
                 active
                   ? 'border-[var(--accent)] bg-[var(--bg-card)] shadow-sm'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-app)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-card)]'
@@ -1100,7 +1104,7 @@ export default function AutomationSection({
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {t(`automation.profiles.${id}.desc`)}
               </p>
-            </button>
+            </motion.button>
           );
         })}
       </div>
@@ -1139,7 +1143,7 @@ export default function AutomationSection({
         </div>
       ) : (
         <div className="grid gap-3.5 md:grid-cols-2">
-          {workflows.map((wf) => {
+          {workflows.map((wf, idx) => {
             const steps = [];
             steps.push(
               wf.target_format === 'same'
@@ -1164,10 +1168,13 @@ export default function AutomationSection({
             const isRunning = runningWorkflowId === wf.id;
 
             return (
-              <article
+              <motion.article
                 key={wf.id}
                 id={`workflow-card-${wf.id}`}
-                className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 transition-colors hover:border-[var(--border-hover)] sm:p-5"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: idx * 0.05, duration: 0.2 }}
+                className="sift-elevated flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 transition-colors hover:border-[var(--border-hover)] sm:p-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
@@ -1265,7 +1272,7 @@ export default function AutomationSection({
                     )}
                   </div>
                 </div>
-              </article>
+              </motion.article>
             );
           })}
         </div>
@@ -1622,7 +1629,7 @@ export default function AutomationSection({
 
           <div
             role="tablist"
-            className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
+            className="sift-inset-highlight flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
           >
             {subTabs.map((tab) => {
               const Icon = tab.icon;
@@ -1638,15 +1645,14 @@ export default function AutomationSection({
                   className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                     active
                       ? 'text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="automation-subtab-pill"
                       transition={{ type: 'spring', stiffness: 520, damping: 36 }}
-                      className="absolute inset-0 rounded-lg border border-[var(--border-hover)]"
-                      style={{ backgroundColor: 'var(--accent-soft)' }}
+                      className="sift-inset-highlight absolute inset-0 rounded-lg bg-[var(--bg-card)] shadow-sm"
                     />
                   )}
                   <Icon
@@ -1655,7 +1661,7 @@ export default function AutomationSection({
                   />
                   <span className="relative z-10">{tab.label}</span>
                   {tab.count ? (
-                    <span className="relative z-10 rounded-full bg-[var(--bg-card)] px-1.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                    <span className="relative z-10 rounded-full bg-[var(--bg-app)] px-1.5 font-mono text-[10px] text-[var(--text-secondary)]">
                       {tab.count}
                     </span>
                   ) : null}
@@ -1670,10 +1676,10 @@ export default function AutomationSection({
           <AnimatePresence mode="wait">
             <motion.div
               key={activeSubTab}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.14 }}
+              initial={{ opacity: 0, y: 7, filter: 'blur(2px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -4, filter: 'blur(2px)' }}
+              transition={{ duration: 0.16 }}
             >
               {activeSubTab === 'pipelines' && renderWorkflowsBlock()}
               {activeSubTab === 'watch' && renderWatchFoldersBlock()}

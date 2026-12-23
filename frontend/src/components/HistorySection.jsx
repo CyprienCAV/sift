@@ -101,6 +101,33 @@ function exportHistoryAsCsv(rows) {
   );
 }
 
+function AnimatedKpiValue({ numericValue, format }) {
+  const target = Number(numericValue || 0);
+  const [display, setDisplay] = useState(0);
+
+  useEffect(() => {
+    if (target <= 0) return undefined;
+    let frame = 0;
+    const totalFrames = 20;
+    let rafId = 0;
+    const step = () => {
+      frame += 1;
+      const eased = 1 - Math.pow(1 - frame / totalFrames, 3);
+      setDisplay(Math.round(target * eased));
+      if (frame < totalFrames) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        setDisplay(target);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [target]);
+
+  const shown = target <= 0 ? 0 : display;
+  return <>{format ? format(shown) : String(shown)}</>;
+}
+
 export default function HistorySection({ shellMode = 'web', refreshKey, onNotify }) {
   const isDesktopShell = shellMode === 'desktop';
   const { lang, t } = useLanguage();
@@ -198,26 +225,29 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
       id: 'kpi-conversions',
       icon: Activity,
       label: t('history.kpiConversions'),
-      value: String(stats.totalConversions),
+      numericValue: stats.totalConversions,
+      format: (v) => String(v),
     },
     {
       id: 'kpi-files',
       icon: Files,
       label: t('history.kpiFiles'),
-      value: String(stats.totalFiles),
+      numericValue: stats.totalFiles,
+      format: (v) => String(v),
     },
     {
       id: 'kpi-saved',
       icon: HardDrive,
       label: t('history.kpiSavedSpace'),
-      value: formatBytes(Math.max(0, stats.totalSavedBytes), lang),
+      numericValue: Math.max(0, stats.totalSavedBytes),
+      format: (v) => formatBytes(v, lang),
       highlight: stats.totalSavedBytes > 0,
     },
   ];
 
   const renderTableCard = (desktopFill = false) => (
     <div
-      className={`overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
+      className={`sift-elevated overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
         desktopFill ? 'flex min-h-0 flex-1 flex-col' : 'mt-6'
       }`}
     >
@@ -510,15 +540,17 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
               <motion.div
                 key={card.id}
                 id={card.id}
-                initial={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.04, duration: 0.2 }}
-                className={`flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
+                transition={{ delay: idx * 0.05, duration: 0.22 }}
+                className={`sift-elevated flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
                   isCompact ? 'p-3.5' : 'p-4'
                 }`}
               >
                 <div>
-                  <p className="text-[11px] font-medium text-[var(--text-muted)]">{card.label}</p>
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    {card.label}
+                  </p>
                   <p
                     className={`mt-1 font-mono text-xl font-bold tracking-tight tabular-nums ${
                       card.highlight
@@ -526,11 +558,11 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
                         : 'text-[var(--text-primary)]'
                     }`}
                   >
-                    {card.value}
+                    <AnimatedKpiValue numericValue={card.numericValue} format={card.format} />
                   </p>
                 </div>
                 <div
-                  className="flex h-9 w-9 items-center justify-center rounded-xl"
+                  className="sift-inset-highlight flex h-9 w-9 items-center justify-center rounded-xl"
                   style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
                 >
                   <Icon className="h-4 w-4" />
@@ -576,7 +608,7 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
               type="button"
               onClick={reloadNow}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)] disabled:opacity-60"
+              className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>{t('history.refresh')}</span>
@@ -622,7 +654,7 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
               <div
                 key={card.id}
                 id={card.id}
-                className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
+                className="sift-elevated flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
               >
                 <div>
                   <p className="text-xs font-medium text-[var(--text-muted)]">{card.label}</p>
@@ -633,7 +665,7 @@ export default function HistorySection({ shellMode = 'web', refreshKey, onNotify
                         : 'text-[var(--text-primary)]'
                     }`}
                   >
-                    {card.value}
+                    <AnimatedKpiValue numericValue={card.numericValue} format={card.format} />
                   </p>
                 </div>
                 <div
