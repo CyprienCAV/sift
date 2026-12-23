@@ -1,6 +1,18 @@
-import { Cpu, Loader2, Menu, Minimize2, Monitor, Moon, Power, Sun, Usb, X } from 'lucide-react';
+import {
+  Cpu,
+  Loader2,
+  Menu,
+  Minimize2,
+  Monitor,
+  Moon,
+  Power,
+  ShieldCheck,
+  Sun,
+  Usb,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api } from '../api/client.js';
+import { IS_STANDALONE, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { hideToTray, isTauriDesktop, quitApp } from '../utils/desktopBridge.js';
@@ -27,12 +39,15 @@ export default function Navbar({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const tauriDesktop = isTauriDesktop();
-  const [runtimeMode, setRuntimeMode] = useState(() => (tauriDesktop ? 'desktop' : 'standard'));
+  const [runtimeMode, setRuntimeMode] = useState(() =>
+    IS_STANDALONE ? 'web-standalone' : tauriDesktop ? 'desktop' : 'standard',
+  );
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [shuttingDown, setShuttingDown] = useState(false);
 
   const isPortable = runtimeMode === 'portable';
   const isDesktop = runtimeMode === 'desktop';
+  const isStandalone = runtimeMode === 'web-standalone';
 
   useEffect(() => {
     let cancelled = false;
@@ -40,15 +55,25 @@ export default function Navbar({
       .getSystemInfo()
       .then((info) => {
         if (!cancelled) {
-          if (info?.mode === 'portable' || info?.mode === 'desktop') {
+          if (
+            info?.mode === 'portable' ||
+            info?.mode === 'desktop' ||
+            info?.mode === 'web-standalone'
+          ) {
             setRuntimeMode(info.mode);
           } else {
-            setRuntimeMode(isTauriDesktop() ? 'desktop' : 'standard');
+            setRuntimeMode(
+              IS_STANDALONE ? 'web-standalone' : isTauriDesktop() ? 'desktop' : 'standard',
+            );
           }
         }
       })
       .catch(() => {
-        if (!cancelled) setRuntimeMode(isTauriDesktop() ? 'desktop' : 'standard');
+        if (!cancelled) {
+          setRuntimeMode(
+            IS_STANDALONE ? 'web-standalone' : isTauriDesktop() ? 'desktop' : 'standard',
+          );
+        }
       });
 
     return () => {
@@ -127,7 +152,7 @@ export default function Navbar({
     <>
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0B1120]/85">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          {/* Marque, Logo & Badge discret Mode (USB Portable / Desktop ++) */}
+          {/* Marque, Logo & Badge discret Mode (USB Portable / Desktop ++ / Web Local) */}
           <div className="flex shrink-0 items-center gap-2.5">
             <a
               id="nav-brand-logo"
@@ -137,7 +162,7 @@ export default function Navbar({
             >
               <span className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/90 shadow-xs transition-transform duration-150 group-hover:scale-[1.03] dark:bg-white/95 dark:ring-white/20">
                 <img
-                  src="/logo.png"
+                  src={`${import.meta.env.BASE_URL}logo.png`}
                   alt="Sift logo"
                   className="h-full w-full translate-y-[17%] scale-[2.3] object-cover"
                 />
@@ -164,6 +189,17 @@ export default function Navbar({
               >
                 <Monitor className="h-3 w-3 shrink-0" />
                 <span>{t('desktop.badge')}</span>
+              </span>
+            )}
+
+            {isStandalone && (
+              <span
+                id="standalone-mode-badge"
+                title={t('standalone.badgeTitle')}
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200/90 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+              >
+                <ShieldCheck className="h-3 w-3 shrink-0" />
+                <span>{t('standalone.badge')}</span>
               </span>
             )}
           </div>

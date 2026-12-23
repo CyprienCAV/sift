@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Cpu,
+  Download,
   Edit3,
   FolderOpen,
   FolderSearch,
@@ -24,7 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FALLBACK_FORMATS, api } from '../api/client.js';
+import { FALLBACK_FORMATS, IS_STANDALONE, api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import {
   getContextMenuStatus,
@@ -1333,25 +1334,56 @@ export default function AutomationSection({
                 {t('automation.watchSubtitle')}
               </p>
             </div>
-            <button
-              id="watch-folder-create-btn"
-              type="button"
-              onClick={() => {
-                setEditingFolder(null);
-                setWatchModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>{t('automation.newWatchFolder')}</span>
-            </button>
+            {!IS_STANDALONE && (
+              <button
+                id="watch-folder-create-btn"
+                type="button"
+                onClick={() => {
+                  setEditingFolder(null);
+                  setWatchModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t('automation.newWatchFolder')}</span>
+              </button>
+            )}
           </div>
 
-          {watchFolders.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-              {t('automation.emptyWatchFolders')}
+          {IS_STANDALONE ? (
+            <div
+              id="watch-folders-standalone-banner"
+              className="flex flex-col gap-4 rounded-2xl border border-[#2563EB]/25 bg-[#2563EB]/[0.04] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 dark:border-blue-500/30 dark:bg-blue-500/10"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#2563EB] shadow-2xs ring-1 ring-slate-200/90 dark:bg-slate-900 dark:text-blue-400 dark:ring-slate-700">
+                  <Monitor className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-[#0F172A] dark:text-white">
+                    {t('automation.watchStandaloneTitle')}
+                  </h4>
+                  <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {t('automation.watchStandaloneDesc')}
+                  </p>
+                </div>
+              </div>
+              <a
+                id="watch-standalone-downloads-btn"
+                href="#downloads"
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8]"
+              >
+                <Download className="h-4 w-4" />
+                <span>{t('automation.watchStandaloneCta')}</span>
+              </a>
             </div>
           ) : (
+            <>
+              {watchFolders.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
+                  {t('automation.emptyWatchFolders')}
+                </div>
+              ) : (
             <div className="space-y-3">
               {watchFolders.map((folder) => {
                 const isActive = Boolean(folder.enabled);
@@ -1589,6 +1621,8 @@ export default function AutomationSection({
               </ul>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
 

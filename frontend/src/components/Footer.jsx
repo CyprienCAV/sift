@@ -10,7 +10,7 @@ export default function Footer() {
         <div className="flex items-center gap-3.5">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200/90 shadow-2xs dark:bg-white/95 dark:ring-white/20">
             <img
-              src="/logo.png"
+              src={`${import.meta.env.BASE_URL}logo.png`}
               alt="Sift"
               className="h-full w-full translate-y-[17%] scale-[2.3] object-cover"
             />

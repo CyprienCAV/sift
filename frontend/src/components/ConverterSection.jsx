@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FALLBACK_FORMATS, api, getApiBaseUrl } from '../api/client.js';
+import { FALLBACK_FORMATS, IS_STANDALONE, api, getApiBaseUrl } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import {
   getPendingCliFiles,
@@ -35,7 +35,7 @@ import CompareSliderModal from './CompareSliderModal.jsx';
 import PresetModal from './PresetModal.jsx';
 import PresetsPanel from './PresetsPanel.jsx';
 
-const BROWSER_PREVIEWABLE_IMAGES = new Set(['png', 'jpg', 'jpeg', 'bmp']);
+const BROWSER_PREVIEWABLE_IMAGES = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp']);
 
 function getFileExtension(filename) {
   const parts = String(filename || '').split('.');
@@ -952,24 +952,42 @@ export default function ConverterSection({
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
-                      {t('converter.engineRequiredTitle')}
+                      {IS_STANDALONE
+                        ? t('converter.engineStandaloneTitle')
+                        : t('converter.engineRequiredTitle')}
                     </p>
                     <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                      {t('converter.engineRequiredDesc', {
-                        list: analysis.lockedEngineFiles.map((f) => f.file.name).join(', '),
-                      })}
+                      {t(
+                        IS_STANDALONE
+                          ? 'converter.engineStandaloneDesc'
+                          : 'converter.engineRequiredDesc',
+                        {
+                          list: analysis.lockedEngineFiles.map((f) => f.file.name).join(', '),
+                        },
+                      )}
                     </p>
                   </div>
                 </div>
-                <button
-                  id="converter-install-ffmpeg-btn"
-                  type="button"
-                  onClick={onOpenEngines}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40"
-                >
-                  <Cpu className="h-3.5 w-3.5" />
-                  <span>{t('converter.engineInstallCta')}</span>
-                </button>
+                {IS_STANDALONE ? (
+                  <a
+                    id="converter-standalone-downloads-btn"
+                    href="#downloads"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{t('converter.engineStandaloneCta')}</span>
+                  </a>
+                ) : (
+                  <button
+                    id="converter-install-ffmpeg-btn"
+                    type="button"
+                    onClick={onOpenEngines}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/40"
+                  >
+                    <Cpu className="h-3.5 w-3.5" />
+                    <span>{t('converter.engineInstallCta')}</span>
+                  </button>
+                )}
               </div>
             )}
 
