@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { TMP_DIR } from '../config/env.js';
 import { MEDIA_CATEGORIES } from '../config/formats.js';
 import { resolveFfmpegBinary } from './engines.service.js';
+import { getCurrentPerformanceConfig } from './performance.service.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -93,10 +94,15 @@ export function buildFfmpegArgs({
   maxWidth = null,
   maxHeight = null,
   stripMetadata = true,
+  threads = null,
 }) {
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', inputPath];
   const q = clampQuality(quality);
   const audioBitrate = computeAudioBitrateKbps(q);
+
+  if (Number.isInteger(threads) && threads >= 0) {
+    args.push('-threads', String(threads));
+  }
 
   if (stripMetadata !== false) {
     args.push('-map_metadata', '-1');
@@ -189,7 +195,7 @@ export function buildFfmpegArgs({
 export async function convertMedia(
   inputPath,
   targetFormat,
-  { quality = 80, maxWidth = null, maxHeight = null, stripMetadata = true } = {},
+  { quality = 80, maxWidth = null, maxHeight = null, stripMetadata = true, threads = null } = {},
 ) {
   const resolved = await resolveFfmpegBinary();
   if (!resolved.installed || !resolved.binaryPath) {
@@ -205,6 +211,11 @@ export async function convertMedia(
   await fsp.mkdir(TMP_DIR, { recursive: true });
   const outputPath = path.join(TMP_DIR, `sift-media-${crypto.randomUUID()}.${targetFormat}`);
 
+  const effectiveThreads =
+    Number.isInteger(threads) && threads >= 0
+      ? threads
+      : getCurrentPerformanceConfig().ffmpegThreads;
+
   const args = buildFfmpegArgs({
     inputPath,
     outputPath,
@@ -213,6 +224,7 @@ export async function convertMedia(
     maxWidth,
     maxHeight,
     stripMetadata,
+    threads: effectiveThreads,
   });
 
   try {
