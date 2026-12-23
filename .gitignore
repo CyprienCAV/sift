@@ -6,6 +6,7 @@ backend/data/*.db-shm
 backend/uploads/
 backend/tmp/
 dist-portable/
+dist-desktop/
 engines/
 portable.flag
 desktop/node_modules/
