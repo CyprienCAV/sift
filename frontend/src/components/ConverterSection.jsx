@@ -1,9 +1,11 @@
 import {
   AlertTriangle,
   Archive,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronsLeftRight,
+  ClipboardPaste,
   Cpu,
   Database,
   Download,
@@ -25,6 +27,7 @@ import {
   Trash2,
   UploadCloud,
   X,
+  Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -44,6 +47,46 @@ import ToggleSwitch from './ToggleSwitch.jsx';
 
 const BROWSER_PREVIEWABLE_IMAGES = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp']);
 
+const FLOATING_BADGES = [
+  { label: '.PNG', x: '14%', y: '22%', dur: 4.6, delay: 0 },
+  { label: '.PDF', x: '81%', y: '20%', dur: 5.2, delay: 0.4 },
+  { label: '.WEBP', x: '11%', y: '72%', dur: 5.0, delay: 0.9 },
+  { label: '.JSON', x: '84%', y: '70%', dur: 4.8, delay: 0.6 },
+  { label: '.MP4', x: '68%', y: '14%', dur: 5.5, delay: 1.2 },
+];
+
+const MEDIA_PREVIEW_FORMATS = ['mp4', 'webm', 'mov', 'gif', 'mp3', 'wav', 'ogg', 'flac'];
+
+const STARTER_PRESETS = [
+  {
+    id: 'starter-web-light',
+    starterKey: 'webLight',
+    target_format: 'webp',
+    quality: 75,
+    as_zip: 0,
+    merge_pdf: 0,
+    icon: Zap,
+  },
+  {
+    id: 'starter-max-quality',
+    starterKey: 'maxQuality',
+    target_format: 'same',
+    quality: 95,
+    as_zip: 0,
+    merge_pdf: 0,
+    icon: Sparkles,
+  },
+  {
+    id: 'starter-pdf-archive',
+    starterKey: 'pdfArchive',
+    target_format: 'pdf',
+    quality: 85,
+    as_zip: 0,
+    merge_pdf: 1,
+    icon: Layers,
+  },
+];
+
 function getFileExtension(filename) {
   const parts = String(filename || '').split('.');
   if (parts.length < 2) return '';
@@ -51,13 +94,15 @@ function getFileExtension(filename) {
 }
 
 function formatFileSize(bytes, lang) {
+  const num = Number(bytes || 0);
+  const abs = Math.abs(num);
   const unitB = lang === 'en' ? 'B' : 'o';
   const unitKB = lang === 'en' ? 'KB' : 'Ko';
   const unitMB = lang === 'en' ? 'MB' : 'Mo';
 
-  if (bytes < 1024) return `${bytes} ${unitB}`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ${unitKB}`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} ${unitMB}`;
+  if (abs < 1024) return `${Math.round(abs)} ${unitB}`;
+  if (abs < 1024 * 1024) return `${(abs / 1024).toFixed(1)} ${unitKB}`;
+  return `${(abs / (1024 * 1024)).toFixed(2)} ${unitMB}`;
 }
 
 function formatTodayDate() {
@@ -66,6 +111,12 @@ function formatTodayDate() {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function formatPasteTimestamp() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
 function sanitizePreviewSegment(rawValue, fallback = 'fichier') {
@@ -133,9 +184,43 @@ function localizeApiError(message, lang, t) {
 }
 
 function getQualityTier(quality) {
-  if (quality <= 55) return 'light';
-  if (quality <= 80) return 'balanced';
-  return 'high';
+  if (quality <= 45) return 'ultraCompact';
+  if (quality <= 75) return 'balanced';
+  if (quality < 100) return 'high';
+  return 'lossless';
+}
+
+function isEditableElement(target) {
+  if (!target || !(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+function AnimatedSavedPercent({ value }) {
+  const target = Number(value || 0);
+  const [display, setDisplay] = useState(0);
+
+  useEffect(() => {
+    if (target === 0) return undefined;
+    let frame = 0;
+    const totalFrames = 18;
+    let rafId = 0;
+    const step = () => {
+      frame += 1;
+      const eased = 1 - Math.pow(1 - frame / totalFrames, 3);
+      setDisplay(Number((target * eased).toFixed(1)));
+      if (frame < totalFrames) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        setDisplay(target);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [target]);
+
+  const shown = target === 0 ? 0 : display;
+  return <span className="tabular-nums">{shown > 0 ? `-${shown}%` : `${shown}%`}</span>;
 }
 
 function FilePreviewThumb({ item, onCompare, compact = false }) {
@@ -201,13 +286,16 @@ export default function ConverterSection({
   onRetryHealth,
   onNotify,
   onConversionSuccess,
+  onConvertingChange,
   onCliFilesFocus,
 }) {
   const isDesktopShell = shellMode === 'desktop';
   const { lang, t } = useLanguage();
-  const { preferences, isCompact } = usePreferences();
+  const { preferences, isCompact, reducedMotion } = usePreferences();
   const fileInputRef = useRef(null);
+  const dropzoneRef = useRef(null);
   const filesRef = useRef([]);
+  const lastResultUrlRef = useRef(null);
   const dragCounterRef = useRef(0);
 
   const [formatsData, setFormatsData] = useState(FALLBACK_FORMATS);
@@ -218,7 +306,7 @@ export default function ConverterSection({
   const [isDragging, setIsDragging] = useState(false);
   const [windowDragOver, setWindowDragOver] = useState(false);
   const [formatCategoryTab, setFormatCategoryTab] = useState('image');
-  const [targetFormat, setTargetFormat] = useState('');
+  const [targetFormat, setTargetFormat] = useState('webp');
   const [quality, setQuality] = useState(() => preferences.defaultQuality ?? 80);
   const [asZip, setAsZip] = useState(false);
   const [mergePdf, setMergePdf] = useState(false);
@@ -232,8 +320,10 @@ export default function ConverterSection({
 
   const [activePresetId, setActivePresetId] = useState(null);
   const [converting, setConverting] = useState(false);
+  const [convertProgress, setConvertProgress] = useState(0);
   const [convertError, setConvertError] = useState('');
   const [lastResult, setLastResult] = useState(null);
+  const [readyPulseKey, setReadyPulseKey] = useState(0);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPreset, setEditingPreset] = useState(null);
@@ -247,12 +337,32 @@ export default function ConverterSection({
   }, [files]);
 
   useEffect(() => {
+    onConvertingChange?.(converting);
+  }, [converting, onConvertingChange]);
+
+  useEffect(() => {
     return () => {
       for (const item of filesRef.current) {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
       }
+      if (lastResultUrlRef.current) {
+        URL.revokeObjectURL(lastResultUrlRef.current);
+      }
     };
   }, []);
+
+  // Barre de progression fluide intégrée pendant la conversion
+  useEffect(() => {
+    if (!converting) return undefined;
+    const interval = setInterval(() => {
+      setConvertProgress((prev) => {
+        if (prev >= 92) return prev;
+        const step = prev < 50 ? 12 : prev < 78 ? 6 : 2;
+        return Math.min(92, prev + step);
+      });
+    }, 170);
+    return () => clearInterval(interval);
+  }, [converting]);
 
   const loadBackendData = useCallback(async () => {
     setPresetsLoading(true);
@@ -319,17 +429,38 @@ export default function ConverterSection({
     [formatsData],
   );
 
-  const activeCategoryTab = useMemo(() => {
-    if (categoryList.some((c) => c.id === formatCategoryTab)) {
-      return formatCategoryTab;
-    }
-    return categoryList[0]?.id || 'image';
-  }, [categoryList, formatCategoryTab]);
+  const ffmpegUnlocked = useMemo(() => {
+    return Boolean(
+      formatsData.categories?.audio ||
+        formatsData.categories?.video ||
+        formatsData.requiredEngines?.ffmpeg?.installed,
+    );
+  }, [formatsData]);
+
+  const mediaOutputs = useMemo(() => {
+    const audioOut = formatsData.categories?.audio?.outputs || [];
+    const videoOut = formatsData.categories?.video?.outputs || [];
+    const combined = Array.from(new Set([...videoOut, ...audioOut]));
+    return combined.length > 0 ? combined : MEDIA_PREVIEW_FORMATS;
+  }, [formatsData]);
+
+  const segmentedTabs = useMemo(
+    () => [
+      { id: 'image', label: t('converter.categories.image'), icon: FileImage },
+      { id: 'document', label: t('converter.categories.document'), icon: FileText },
+      { id: 'data', label: t('converter.categories.data'), icon: Database },
+      { id: 'media', label: t('converter.categories.media'), icon: Film },
+    ],
+    [t],
+  );
 
   const activeCategoryOutputs = useMemo(() => {
-    const found = categoryList.find((c) => c.id === activeCategoryTab);
+    if (formatCategoryTab === 'media') {
+      return ffmpegUnlocked ? mediaOutputs : [];
+    }
+    const found = categoryList.find((c) => c.id === formatCategoryTab);
     return found ? Array.from(new Set(found.outputs || [])) : [];
-  }, [categoryList, activeCategoryTab]);
+  }, [categoryList, formatCategoryTab, ffmpegUnlocked, mediaOutputs]);
 
   const allOutputFormats = useMemo(() => {
     return Array.from(new Set(categoryList.flatMap((cat) => cat.outputs || [])));
@@ -340,11 +471,6 @@ export default function ConverterSection({
     if (!req || req.installed) return [];
     return Array.isArray(req.inputs) ? req.inputs : [];
   }, [formatsData]);
-
-  const lockedCategoriesList = useMemo(
-    () => Object.values(formatsData.lockedFormats || {}),
-    [formatsData],
-  );
 
   const allAcceptedInputs = useMemo(() => {
     const activeExts = Object.keys(formatsData.conversions || {});
@@ -397,6 +523,7 @@ export default function ConverterSection({
         allMergeableForPdf: false,
         hasConflict: false,
         imageFiles: [],
+        totalInputBytes: 0,
       };
     }
 
@@ -417,6 +544,7 @@ export default function ConverterSection({
       };
     });
 
+    const totalInputBytes = enrichedFiles.reduce((acc, f) => acc + Number(f.file?.size || 0), 0);
     const lockedEngineFiles = enrichedFiles.filter((f) => Boolean(f.requiredEngine));
     const unsupportedFiles = enrichedFiles.filter((f) => !f.category && !f.requiredEngine);
     const categories = Array.from(
@@ -435,6 +563,7 @@ export default function ConverterSection({
         allMergeableForPdf: false,
         hasConflict: false,
         imageFiles,
+        totalInputBytes,
       };
     }
 
@@ -458,6 +587,7 @@ export default function ConverterSection({
       allMergeableForPdf,
       hasConflict,
       imageFiles,
+      totalInputBytes,
     };
   }, [
     files,
@@ -470,7 +600,7 @@ export default function ConverterSection({
   ]);
 
   const activeTargetFormat = useMemo(() => {
-    if (files.length === 0) return targetFormat;
+    if (files.length === 0) return targetFormat || 'webp';
     if (targetFormat === 'same' && analysis.canUseSameFormat) return 'same';
     if (analysis.compatibleOutputs.includes(targetFormat)) return targetFormat;
     if (analysis.compatibleOutputs.length > 0) {
@@ -498,11 +628,12 @@ export default function ConverterSection({
 
   const showMergePdf = files.length > 1 && analysis.allMergeableForPdf && isPdfOutput;
   const effectiveMergePdf = showMergePdf && mergePdf;
+  const autoZipNotice = files.length > 1 && !effectiveMergePdf;
+  const willZip = asZip || autoZipNotice;
 
   const hasCustomAdvanced =
     Boolean(maxWidth.trim()) ||
     Boolean(maxHeight.trim()) ||
-    !stripMetadata ||
     Boolean(renamePattern.trim());
 
   const renamePreviewFilename = useMemo(() => {
@@ -515,7 +646,7 @@ export default function ConverterSection({
         ? sampleExt === 'yml'
           ? 'yaml'
           : sampleExt
-        : activeTargetFormat || 'jpg';
+        : activeTargetFormat || 'webp';
 
     if (!renamePattern.trim()) {
       return `${sanitizePreviewSegment(sampleBase, 'photo')}.${outExt}`;
@@ -537,6 +668,7 @@ export default function ConverterSection({
     setLastResult(null);
 
     setFiles((prev) => {
+      const wasEmpty = prev.length === 0;
       const next = [...prev];
       for (const file of incoming) {
         const key = `${file.name}-${file.size}-${file.lastModified}`;
@@ -549,9 +681,72 @@ export default function ConverterSection({
           next.push({ id: key, file, previewUrl });
         }
       }
+      if (wasEmpty && next.length > 0) {
+        setReadyPulseKey((k) => k + 1);
+      }
       return next;
     });
   }, []);
+
+  // Collage presse-papiers réel (Ctrl+V) : images / captures d'écran ou fichiers copiés
+  useEffect(() => {
+    const handlePaste = (event) => {
+      if (isEditableElement(event.target)) return;
+      const clipboardData = event.clipboardData;
+      if (!clipboardData) return;
+
+      const pastedFiles = [];
+      if (clipboardData.files && clipboardData.files.length > 0) {
+        for (const f of Array.from(clipboardData.files)) {
+          if (f.name && f.name.includes('.')) {
+            pastedFiles.push(f);
+          } else {
+            const ext = (f.type?.split('/')[1] || 'png').replace('jpeg', 'jpg');
+            pastedFiles.push(
+              new File([f], `capture_${formatPasteTimestamp()}.${ext}`, {
+                type: f.type || 'image/png',
+                lastModified: Date.now(),
+              }),
+            );
+          }
+        }
+      } else if (clipboardData.items && clipboardData.items.length > 0) {
+        for (const item of Array.from(clipboardData.items)) {
+          if (item.kind === 'file') {
+            const blob = item.getAsFile();
+            if (blob) {
+              const ext = (blob.type?.split('/')[1] || 'png').replace('jpeg', 'jpg');
+              const name =
+                blob.name && blob.name.includes('.')
+                  ? blob.name
+                  : `capture_${formatPasteTimestamp()}.${ext}`;
+              pastedFiles.push(
+                new File([blob], name, {
+                  type: blob.type || 'image/png',
+                  lastModified: Date.now(),
+                }),
+              );
+            }
+          }
+        }
+      }
+
+      if (pastedFiles.length > 0) {
+        event.preventDefault();
+        addFiles(pastedFiles);
+        onNotify?.({
+          type: 'success',
+          message:
+            pastedFiles.length === 1
+              ? t('converter.pastedOneToast', { name: pastedFiles[0].name })
+              : t('converter.pastedManyToast', { count: pastedFiles.length }),
+        });
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [addFiles, onNotify, t]);
 
   // Overlay drag-and-drop plein écran en mode Desktop Studio
   useEffect(() => {
@@ -664,6 +859,7 @@ export default function ConverterSection({
 
   const removeFile = (id) => {
     setConvertError('');
+    setLastResult(null);
     setFiles((prev) => {
       const target = prev.find((item) => item.id === id);
       if (target?.previewUrl) {
@@ -676,6 +872,10 @@ export default function ConverterSection({
   const clearFiles = () => {
     setConvertError('');
     setLastResult(null);
+    if (lastResultUrlRef.current) {
+      URL.revokeObjectURL(lastResultUrlRef.current);
+      lastResultUrlRef.current = null;
+    }
     setFiles((prev) => {
       for (const item of prev) {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
@@ -696,6 +896,14 @@ export default function ConverterSection({
     addFiles(e.dataTransfer.files);
   };
 
+  const handleDropzoneMouseMove = (e) => {
+    const el = dropzoneRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
+    el.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
+  };
+
   const insertRenameToken = (token) => {
     setRenamePattern((prev) => {
       if (!prev.trim()) return token;
@@ -704,10 +912,17 @@ export default function ConverterSection({
     });
   };
 
-  const handleApplyPreset = (preset) => {
+  const handleApplyPreset = (preset, isStarter = false) => {
     setActivePresetId(preset.id);
     setQuality(Number(preset.quality ?? 80));
     setAsZip(Boolean(preset.as_zip));
+    if (preset.merge_pdf !== undefined) {
+      setMergePdf(Boolean(preset.merge_pdf));
+    }
+
+    const label = isStarter
+      ? t(`converter.starterPresets.${preset.starterKey}`)
+      : preset.name;
 
     const compatible =
       files.length === 0 ||
@@ -718,13 +933,13 @@ export default function ConverterSection({
       setTargetFormat(preset.target_format);
       onNotify?.({
         type: 'info',
-        message: t('converter.presetApplied', { name: preset.name }),
+        message: t('converter.presetApplied', { name: label }),
       });
     } else {
       onNotify?.({
         type: 'error',
         message: t('converter.presetIncompatible', {
-          name: preset.name,
+          name: label,
           quality: preset.quality,
           format:
             preset.target_format === 'same'
@@ -764,20 +979,38 @@ export default function ConverterSection({
     }
   };
 
-  const handleConvert = async () => {
-    if (
-      files.length === 0 ||
-      !activeTargetFormat ||
-      analysis.lockedEngineFiles.length > 0 ||
-      analysis.unsupportedFiles.length > 0 ||
-      analysis.hasConflict
-    ) {
-      return;
-    }
+  const triggerDownloadUrl = (url, filename) => {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const canConvert =
+    files.length > 0 &&
+    Boolean(activeTargetFormat) &&
+    analysis.lockedEngineFiles.length === 0 &&
+    analysis.unsupportedFiles.length === 0 &&
+    !analysis.hasConflict &&
+    !converting;
+
+  const handleConvert = useCallback(async () => {
+    if (!canConvert) return;
+
+    const inputBytesSnapshot = analysis.totalInputBytes;
+    const countSnapshot = files.length;
 
     setConverting(true);
+    setConvertProgress(14);
     setConvertError('');
     setLastResult(null);
+    if (lastResultUrlRef.current) {
+      URL.revokeObjectURL(lastResultUrlRef.current);
+      lastResultUrlRef.current = null;
+    }
+
     try {
       const { blob, filename } = await api.convertFiles({
         files: files.map((item) => item.file),
@@ -791,19 +1024,25 @@ export default function ConverterSection({
         renamePattern: renamePattern.trim() || undefined,
       });
 
+      setConvertProgress(100);
       const downloadUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      lastResultUrlRef.current = downloadUrl;
+      triggerDownloadUrl(downloadUrl, filename);
+
+      const savedBytes = Math.max(0, inputBytesSnapshot - blob.size);
+      const savedPercent =
+        inputBytesSnapshot > 0
+          ? Number(((savedBytes / inputBytesSnapshot) * 100).toFixed(1))
+          : 0;
 
       setLastResult({
         filename,
         size: blob.size,
-        count: files.length,
+        originalSize: inputBytesSnapshot,
+        savedBytes,
+        savedPercent,
+        count: countSnapshot,
+        downloadUrl,
       });
 
       onConversionSuccess?.();
@@ -824,7 +1063,42 @@ export default function ConverterSection({
     } finally {
       setConverting(false);
     }
-  };
+  }, [
+    canConvert,
+    analysis.totalInputBytes,
+    files,
+    activeTargetFormat,
+    quality,
+    asZip,
+    effectiveMergePdf,
+    maxWidth,
+    maxHeight,
+    stripMetadata,
+    renamePattern,
+    onConversionSuccess,
+    onNotify,
+    onOpenEngines,
+    lang,
+    t,
+  ]);
+
+  // Raccourcis clavier Studio : Ctrl+O (ouvrir fichiers) & Ctrl+Enter (convertir)
+  useEffect(() => {
+    if (!isDesktopShell) return undefined;
+    const handleShortcuts = (event) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'o') {
+        event.preventDefault();
+        fileInputRef.current?.click();
+      } else if (event.key === 'Enter' && canConvert) {
+        event.preventDefault();
+        handleConvert();
+      }
+    };
+    window.addEventListener('keydown', handleShortcuts);
+    return () => window.removeEventListener('keydown', handleShortcuts);
+  }, [isDesktopShell, canConvert, handleConvert]);
 
   const openComparator = (fileId) => {
     if (analysis.imageFiles.length === 0) return;
@@ -832,16 +1106,22 @@ export default function ConverterSection({
     setCompareOpen(true);
   };
 
-  const canConvert =
-    files.length > 0 &&
-    Boolean(activeTargetFormat) &&
-    analysis.lockedEngineFiles.length === 0 &&
-    analysis.unsupportedFiles.length === 0 &&
-    !analysis.hasConflict &&
-    !converting;
-
-  const autoZipNotice = files.length > 1 && !effectiveMergePdf;
   const qualityTier = getQualityTier(quality);
+  const qualityFillPct = ((quality - 10) / 90) * 100;
+  const sliderTrackStyle = {
+    background: `linear-gradient(to right, var(--accent) 0%, var(--accent-end) ${qualityFillPct}%, var(--bg-subtle) ${qualityFillPct}%, var(--bg-subtle) 100%)`,
+  };
+
+  const summaryFormatLabel =
+    activeTargetFormat === 'same'
+      ? t('presets.sameFormatBadge').toUpperCase()
+      : `.${(activeTargetFormat || 'webp').toUpperCase()}`;
+
+  const summaryOutputName = useMemo(() => {
+    if (willZip && files.length > 0) return 'sift-converted.zip';
+    if (effectiveMergePdf) return 'sift-merged.pdf';
+    return renamePreviewFilename;
+  }, [willZip, files.length, effectiveMergePdf, renamePreviewFilename]);
 
   const renderFormatSelector = (compactMode = false) => {
     if (
@@ -856,12 +1136,12 @@ export default function ConverterSection({
       <div
         className={
           compactMode
-            ? 'shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5'
+            ? 'sift-elevated shrink-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5'
             : ''
         }
       >
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
             {t('converter.targetFormatLabel')}
           </label>
           <span className="text-[11px] text-[var(--text-muted)]">
@@ -877,134 +1157,192 @@ export default function ConverterSection({
         </div>
 
         {files.length === 0 ? (
-          <div className="space-y-2.5">
-            {/* Onglets de catégorie propres — supprime tout doublon visuel sur .PDF */}
-            <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-1">
-              {categoryList.map((cat) => {
-                const active = activeCategoryTab === cat.id;
+          <div className="space-y-3">
+            {/* Segmented control équilibré 4 colonnes pleine largeur */}
+            <div
+              id="format-category-tabs"
+              role="tablist"
+              className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-1"
+            >
+              {segmentedTabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = formatCategoryTab === tab.id;
                 return (
                   <button
-                    key={cat.id}
+                    key={tab.id}
+                    id={`format-tab-${tab.id}`}
+                    role="tab"
+                    aria-selected={active}
                     type="button"
-                    onClick={() => setFormatCategoryTab(cat.id)}
-                    className={`relative rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                    onClick={() => setFormatCategoryTab(tab.id)}
+                    className={`relative flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
                       active
                         ? 'text-[var(--text-primary)]'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {active ? (
                       <motion.span
-                        layoutId={compactMode ? 'desktop-format-cat-pill' : 'web-format-cat-pill'}
+                        layoutId={compactMode ? 'format-tab-pill' : 'web-format-tab-pill'}
                         transition={{ type: 'spring', stiffness: 520, damping: 36 }}
-                        className="absolute inset-0 rounded-lg border border-[var(--border-hover)] bg-[var(--bg-card)] shadow-2xs"
+                        className="sift-inset-highlight absolute inset-0 rounded-lg bg-[var(--bg-card)] shadow-sm"
                       />
                     ) : null}
-                    <span className="relative z-10">{t(`converter.categories.${cat.id}`)}</span>
+                    <Icon
+                      className="relative z-10 h-3.5 w-3.5 shrink-0"
+                      style={active ? { color: 'var(--accent)' } : undefined}
+                    />
+                    <span className="relative z-10 truncate">{tab.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {activeCategoryOutputs.map((fmt) => {
-                const selected = activeTargetFormat === fmt;
-                return (
-                  <button
-                    key={`${activeCategoryTab}-${fmt}`}
-                    type="button"
-                    onClick={() => {
-                      setTargetFormat(fmt);
-                      setActivePresetId(null);
-                    }}
-                    className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold uppercase transition-all ${
-                      selected
-                        ? 'text-white shadow-xs'
-                        : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                    style={selected ? { backgroundColor: 'var(--accent)' } : undefined}
+            {/* Contenu de l'onglet actif */}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={formatCategoryTab}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -3 }}
+                transition={{ duration: 0.14 }}
+              >
+                {formatCategoryTab === 'media' && !ffmpegUnlocked ? (
+                  <div
+                    id="format-media-locked-card"
+                    className="sift-inset-highlight flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5"
                   >
-                    .{fmt}
-                  </button>
-                );
-              })}
-            </div>
-
-            {lockedCategoriesList.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)]">
-                    <Lock className="h-3 w-3" />
-                    <span>{t('converter.lockedRibbonLabel')}</span>
-                  </span>
-                  {['mp4', 'webm', 'mov', 'gif', 'mp3', 'wav'].map((fmt) => (
-                    <span
-                      key={fmt}
-                      className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--text-muted)]"
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                        <Lock className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                        <span>{t('converter.mediaUnlockTitle')}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {MEDIA_PREVIEW_FORMATS.map((fmt) => (
+                          <span
+                            key={fmt}
+                            className="rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--text-muted)]"
+                          >
+                            .{fmt}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      id="converter-unlock-ffmpeg-link"
+                      type="button"
+                      onClick={onOpenEngines}
+                      className="sift-btn-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
                     >
-                      .{fmt}
-                    </span>
-                  ))}
-                </div>
-                <button
-                  id="converter-unlock-ffmpeg-link"
-                  type="button"
-                  onClick={onOpenEngines}
-                  className="inline-flex items-center gap-1 text-xs font-semibold transition-opacity hover:opacity-80"
-                  style={{ color: 'var(--accent)' }}
-                >
-                  <Cpu className="h-3.5 w-3.5" />
-                  <span>{t('converter.lockedRibbonAction')}</span>
-                </button>
-              </div>
-            )}
+                      <Cpu className="h-3.5 w-3.5" />
+                      <span>{t('converter.mediaUnlockCta')}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeCategoryOutputs.map((fmt) => {
+                      const selected = activeTargetFormat === fmt;
+                      const PillIcon =
+                        formatCategoryTab === 'image'
+                          ? FileImage
+                          : formatCategoryTab === 'document'
+                            ? FileText
+                            : formatCategoryTab === 'data'
+                              ? Database
+                              : ['mp3', 'wav', 'ogg', 'flac', 'm4a'].includes(fmt)
+                                ? Music
+                                : Film;
+                      return (
+                        <motion.button
+                          key={`${formatCategoryTab}-${fmt}`}
+                          whileTap={{ scale: 0.94 }}
+                          type="button"
+                          onClick={() => {
+                            setTargetFormat(fmt);
+                            setActivePresetId(null);
+                          }}
+                          className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-xs font-semibold uppercase transition-all ${
+                            selected
+                              ? 'text-white'
+                              : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                          style={
+                            selected
+                              ? {
+                                  backgroundColor: 'var(--accent)',
+                                  boxShadow: '0 0 0 2px var(--accent-soft)',
+                                }
+                              : undefined
+                          }
+                        >
+                          <PillIcon className="h-3 w-3 opacity-80" />
+                          <span>.{fmt}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {analysis.canUseSameFormat && (
-              <button
+              <motion.button
                 id="target-format-same"
+                whileTap={{ scale: 0.95 }}
                 type="button"
                 onClick={() => {
                   setTargetFormat('same');
                   setActivePresetId(null);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
+                className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                   activeTargetFormat === 'same'
-                    ? 'text-white shadow-sm'
+                    ? 'text-white'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--border-hover)]'
                 }`}
                 style={
                   activeTargetFormat === 'same'
-                    ? { backgroundColor: 'var(--accent)' }
+                    ? {
+                        backgroundColor: 'var(--accent)',
+                        boxShadow: '0 0 0 2px var(--accent-soft)',
+                      }
                     : undefined
                 }
               >
                 <Minimize2 className="h-3.5 w-3.5" />
                 <span>{t('converter.sameFormatButton')}</span>
-              </button>
+              </motion.button>
             )}
 
             {analysis.compatibleOutputs.map((fmt) => {
               const selected = activeTargetFormat === fmt;
               return (
-                <button
+                <motion.button
                   key={fmt}
                   id={`target-format-${fmt}`}
+                  whileTap={{ scale: 0.94 }}
                   type="button"
                   onClick={() => {
                     setTargetFormat(fmt);
                     setActivePresetId(null);
                   }}
-                  className={`rounded-xl px-3.5 py-1.5 font-mono text-xs font-semibold uppercase transition-all ${
+                  className={`sift-inset-highlight rounded-xl px-3.5 py-1.5 font-mono text-xs font-semibold uppercase transition-all ${
                     selected
-                      ? 'text-white shadow-sm'
+                      ? 'text-white'
                       : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
                   }`}
-                  style={selected ? { backgroundColor: 'var(--accent)' } : undefined}
+                  style={
+                    selected
+                      ? {
+                          backgroundColor: 'var(--accent)',
+                          boxShadow: '0 0 0 2px var(--accent-soft)',
+                        }
+                      : undefined
+                  }
                 >
                   .{fmt}
-                </button>
+                </motion.button>
               );
             })}
           </div>
@@ -1014,9 +1352,11 @@ export default function ConverterSection({
   };
 
   // =========================================================================
-  // VUE DESKTOP STUDIO (1 ÉCRAN 1280×720 SANS SCROLL GLOBAL, 2 PANNEAUX)
+  // VUE DESKTOP STUDIO ULTRA-PREMIUM (1 ÉCRAN 1280×720 SANS SCROLL GLOBAL)
   // =========================================================================
   if (isDesktopShell) {
+    const showStarterPresets = !presetsLoading && presets.length === 0;
+
     return (
       <section
         id="converter"
@@ -1024,7 +1364,6 @@ export default function ConverterSection({
           isCompact ? 'p-3' : 'p-4'
         }`}
       >
-        {/* Input file caché */}
         <input
           ref={fileInputRef}
           id="converter-file-input"
@@ -1038,7 +1377,7 @@ export default function ConverterSection({
           className="hidden"
         />
 
-        {/* Overlay Drag & Drop plein écran animé */}
+        {/* Overlay Drag & Drop plein écran avec faisceau rotatif conic-gradient */}
         <AnimatePresence>
           {windowDragOver ? (
             <motion.div
@@ -1046,40 +1385,45 @@ export default function ConverterSection({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
+              transition={{ duration: 0.16 }}
               onDrop={handleDrop}
               onDragOver={(e) => e.preventDefault()}
               className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-app)]/80 p-8 backdrop-blur-md"
             >
               <motion.div
-                initial={{ scale: 0.94, opacity: 0 }}
+                initial={{ scale: 0.93, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.96, opacity: 0 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="flex h-full max-h-[420px] w-full max-w-2xl flex-col items-center justify-center rounded-3xl border-2 border-dashed bg-[var(--bg-panel)]/95 p-10 text-center shadow-2xl"
-                style={{
-                  borderColor: 'var(--accent)',
-                  boxShadow: '0 0 0 6px var(--accent-soft), 0 24px 64px rgba(0,0,0,0.45)',
-                }}
+                className="relative h-full max-h-[420px] w-full max-w-2xl overflow-hidden rounded-3xl p-[2px] shadow-2xl"
               >
-                <div
-                  className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <UploadCloud className="h-8 w-8" />
+                <div className="sift-drag-beam-ring" />
+                <div className="relative flex h-full w-full flex-col items-center justify-center rounded-[22px] bg-[var(--bg-panel)]/95 p-10 text-center">
+                  <motion.div
+                    animate={{ scale: [1, 0.92, 1] }}
+                    transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
+                    className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg"
+                    style={{
+                      background: 'linear-gradient(135deg, var(--accent), var(--accent-end))',
+                    }}
+                  >
+                    <UploadCloud className="h-8 w-8" />
+                  </motion.div>
+                  <span
+                    className="mb-2 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    {t('converter.dropActive')}
+                  </span>
+                  <p className="text-sm text-[var(--text-secondary)]">
+                    {t('converter.dropSubtitle')}
+                  </p>
                 </div>
-                <p className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
-                  {t('converter.dropActive')}
-                </p>
-                <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-                  {t('converter.dropSubtitle')}
-                </p>
               </motion.div>
             </motion.div>
           ) : null}
         </AnimatePresence>
 
-        {/* Alerte API hors ligne */}
         {!apiOnline && (
           <div className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-200">
             <div className="flex items-center gap-2">
@@ -1100,79 +1444,177 @@ export default function ConverterSection({
           </div>
         )}
 
-        {/* Grille 2 panneaux équilibrés (~62% gauche / ~38% droite) */}
+        {/* Grille 2 panneaux équilibrés (~60% gauche / ~40% droite) */}
         <div className="grid min-h-0 flex-1 grid-cols-12 gap-3.5 overflow-hidden">
-          {/* PANNEAU GAUCHE (~62%) : Dropzone + File d'attente scrollable + Format cible */}
+          {/* PANNEAU GAUCHE : Zone de dépôt magnétique + File scrollable + Formats 4 colonnes */}
           <div className="col-span-12 flex min-h-0 flex-col gap-3 overflow-hidden lg:col-span-7">
-            {/* Zone de dépôt : spacieuse à vide, compacte dès qu'il y a des fichiers */}
+            {/* Zone de dépôt vivante & magnétique */}
             <div
-              id="converter-dropzone"
-              role="button"
-              tabIndex={0}
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-              className={`group shrink-0 cursor-pointer rounded-2xl border-2 border-dashed transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] ${
-                files.length > 0
-                  ? 'flex items-center justify-between gap-3 px-4 py-2.5'
-                  : 'flex flex-1 flex-col items-center justify-center px-6 py-8 text-center'
-              }`}
-              style={{
-                borderColor: isDragging ? 'var(--accent)' : 'var(--border-hover)',
-                backgroundColor: isDragging ? 'var(--accent-soft)' : 'var(--bg-panel)',
-              }}
+              className={`relative overflow-hidden rounded-2xl transition-all ${
+                files.length > 0 ? 'shrink-0' : 'flex min-h-0 flex-1'
+              } ${isDragging ? 'p-[2px]' : 'p-0'}`}
             >
-              {files.length > 0 ? (
-                <>
-                  <div className="flex items-center gap-2.5">
+              {isDragging && <div className="sift-drag-beam-ring" />}
+
+              <div
+                ref={dropzoneRef}
+                id="converter-dropzone"
+                role="button"
+                tabIndex={0}
+                onMouseMove={handleDropzoneMouseMove}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className={`sift-elevated group relative w-full cursor-pointer overflow-hidden rounded-2xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] ${
+                  isDragging
+                    ? 'border-transparent'
+                    : 'border-dashed border-[var(--border-hover)] hover:border-[var(--accent-ring)]'
+                } ${
+                  files.length > 0
+                    ? 'flex items-center justify-between gap-3 px-4 py-2.5'
+                    : 'flex flex-1 flex-col items-center justify-center px-6 py-6 text-center'
+                }`}
+                style={{
+                  backgroundColor: isDragging ? 'var(--bg-card)' : 'var(--bg-panel)',
+                }}
+              >
+                {/* Spotlight radial suivant la souris */}
+                <div
+                  aria-hidden="true"
+                  className="sift-drop-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                />
+
+                {files.length > 0 ? (
+                  <>
+                    <div className="relative z-10 flex items-center gap-2.5">
+                      <div
+                        className="sift-inset-highlight flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        <UploadCloud className="h-4 w-4" />
+                      </div>
+                      <div className="text-left">
+                        <p className="text-xs font-semibold text-[var(--text-primary)]">
+                          {t('converter.addMoreFiles')}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          {t('converter.pasteHintShort')}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="sift-btn-secondary relative z-10 shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold">
+                      {t('converter.browseFiles')}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {/* Anneaux concentriques respirants */}
                     <div
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center"
                     >
-                      <UploadCloud className="h-4 w-4" />
+                      <motion.div
+                        animate={
+                          reducedMotion
+                            ? undefined
+                            : isDragging
+                              ? { scale: 0.78, opacity: 0.5 }
+                              : { scale: [1, 1.06, 1], opacity: [0.22, 0.36, 0.22] }
+                        }
+                        transition={{ repeat: Infinity, duration: 4.5, ease: 'easeInOut' }}
+                        className="h-44 w-44 rounded-full border"
+                        style={{ borderColor: 'var(--accent-ring)' }}
+                      />
+                      <motion.div
+                        animate={
+                          reducedMotion
+                            ? undefined
+                            : isDragging
+                              ? { scale: 0.72, opacity: 0.4 }
+                              : { scale: [1, 1.09, 1], opacity: [0.11, 0.22, 0.11] }
+                        }
+                        transition={{
+                          repeat: Infinity,
+                          duration: 5.5,
+                          delay: 0.6,
+                          ease: 'easeInOut',
+                        }}
+                        className="absolute h-72 w-72 rounded-full border"
+                        style={{ borderColor: 'var(--accent-ring)' }}
+                      />
                     </div>
-                    <div className="text-left">
-                      <p className="text-xs font-semibold text-[var(--text-primary)]">
-                        {t('converter.addMoreFiles')}
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)]">
-                        {t('converter.dropSubtitle')}
-                      </p>
+
+                    {/* Badges de formats flottants discrets */}
+                    {FLOATING_BADGES.map((badge) => (
+                      <motion.span
+                        key={badge.label}
+                        aria-hidden="true"
+                        animate={
+                          reducedMotion
+                            ? undefined
+                            : isDragging
+                              ? { scale: 0.88, opacity: 0.25 }
+                              : { y: [0, -6, 0], opacity: [0.42, 0.72, 0.42] }
+                        }
+                        transition={{
+                          repeat: Infinity,
+                          duration: badge.dur,
+                          delay: badge.delay,
+                          ease: 'easeInOut',
+                        }}
+                        style={{ left: badge.x, top: badge.y }}
+                        className="sift-inset-highlight pointer-events-none absolute hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-muted)] backdrop-blur-xs sm:inline-block"
+                      >
+                        {badge.label}
+                      </motion.span>
+                    ))}
+
+                    {/* Icône centrale dans un écrin vitré */}
+                    <motion.div
+                      whileHover={reducedMotion ? undefined : { scale: 1.07, y: -2 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+                      className="sift-elevated relative z-10 mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--accent-ring)]"
+                      style={{
+                        background:
+                          'linear-gradient(145deg, var(--accent-soft), rgba(255,255,255,0.03))',
+                        color: 'var(--accent)',
+                      }}
+                    >
+                      <UploadCloud className="h-6 w-6" />
+                    </motion.div>
+
+                    <p className="relative z-10 text-sm font-semibold text-[var(--text-primary)]">
+                      {isDragging ? t('converter.dropActive') : t('converter.dropTitle')}
+                    </p>
+                    <p className="relative z-10 mt-1 max-w-md text-xs text-[var(--text-secondary)]">
+                      {t('converter.dropSubtitle')}
+                    </p>
+
+                    <div className="relative z-10 mt-4 flex flex-wrap items-center justify-center gap-2">
+                      <span className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold">
+                        <span>{t('converter.browseFiles')}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)]/80 px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                        <ClipboardPaste className="h-3 w-3 opacity-80" />
+                        <span>{t('converter.orPaste')}</span>
+                        <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1 font-mono text-[10px] font-semibold text-[var(--text-primary)]">
+                          Ctrl+V
+                        </kbd>
+                      </span>
                     </div>
-                  </div>
-                  <span className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)]">
-                    {t('converter.browseFiles')}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <div
-                    className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl transition-transform group-hover:scale-105"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                  >
-                    <UploadCloud className="h-6 w-6" />
-                  </div>
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">
-                    {isDragging ? t('converter.dropActive') : t('converter.dropTitle')}
-                  </p>
-                  <p className="mt-1 max-w-md text-xs text-[var(--text-muted)]">
-                    {t('converter.dropSubtitle')}
-                  </p>
-                  <span className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hover)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] shadow-2xs">
-                    {t('converter.browseFiles')}
-                  </span>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Alertes compactes */}
@@ -1251,13 +1693,13 @@ export default function ConverterSection({
 
             {/* File de fichiers scrollable en interne */}
             {files.length > 0 && (
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+              <div className="sift-elevated flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                       {t('converter.queueTitle')}
                     </span>
-                    <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
+                    <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums">
                       {files.length === 1
                         ? t('converter.fileCountOne')
                         : t('converter.fileCountMany', { count: files.length })}
@@ -1283,7 +1725,7 @@ export default function ConverterSection({
                       id="converter-clear-files"
                       type="button"
                       onClick={clearFiles}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500"
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-red-500/10 hover:text-red-500"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>{t('converter.clearAll')}</span>
@@ -1299,9 +1741,9 @@ export default function ConverterSection({
                       return (
                         <motion.li
                           key={item.id}
-                          initial={{ opacity: 0, x: -8 }}
+                          initial={{ opacity: 0, x: -10 }}
                           animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: 12, height: 0 }}
+                          exit={{ opacity: 0, x: 14, height: 0 }}
                           transition={{ duration: 0.16 }}
                           className={`flex items-center justify-between gap-3 px-3.5 ${
                             isCompact ? 'py-1.5' : 'py-2.5'
@@ -1361,22 +1803,22 @@ export default function ConverterSection({
               </div>
             )}
 
-            {/* Sélecteur de format propre sans doublon */}
+            {/* Barre de formats équilibrée 4 colonnes */}
             {renderFormatSelector(true)}
           </div>
 
-          {/* PANNEAU DROIT (~38%) : Inspecteur type Figma / HandBrake + Footer fixe */}
-          <aside className="col-span-12 flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-5">
+          {/* PANNEAU DROIT : Inspecteur intelligent, plein & vivant + Résumé + Bouton Convertir */}
+          <aside className="sift-elevated col-span-12 flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-5">
             {/* Corps scrollable de l'inspecteur */}
             <div
               className={`sift-scroll flex-1 overflow-y-auto ${
-                isCompact ? 'space-y-3 p-3' : 'space-y-3.5 p-4'
+                isCompact ? 'space-y-2.5 p-3' : 'space-y-3 p-4'
               }`}
             >
-              {/* Presets rapides en chips */}
+              {/* Presets rapides (ou 3 presets de démarrage élégants si aucun preset perso) */}
               <div>
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
                     <Sparkles className="h-3 w-3" style={{ color: 'var(--accent)' }} />
                     <span>{t('presets.title')}</span>
                   </span>
@@ -1387,7 +1829,7 @@ export default function ConverterSection({
                       setEditingPreset(null);
                       setModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+                    className="sift-btn-secondary inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold"
                   >
                     <Plus className="h-3 w-3" />
                     <span>{t('converter.savePresetChip')}</span>
@@ -1399,8 +1841,31 @@ export default function ConverterSection({
                     <div className="h-7 w-24 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
                     <div className="h-7 w-28 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
                   </div>
-                ) : presets.length === 0 ? (
-                  <p className="text-[11px] text-[var(--text-muted)]">{t('presets.empty')}</p>
+                ) : showStarterPresets ? (
+                  <div id="starter-presets-list" className="flex flex-wrap gap-1.5">
+                    {STARTER_PRESETS.map((starter) => {
+                      const Icon = starter.icon;
+                      const active = activePresetId === starter.id;
+                      return (
+                        <motion.button
+                          key={starter.id}
+                          id={`starter-preset-${starter.starterKey}`}
+                          whileTap={{ scale: 0.96 }}
+                          type="button"
+                          onClick={() => handleApplyPreset(starter, true)}
+                          className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                          style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                        >
+                          <Icon className="h-3 w-3 shrink-0" style={{ color: 'var(--accent)' }} />
+                          <span>{t(`converter.starterPresets.${starter.starterKey}`)}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {presets.map((preset) => {
@@ -1408,7 +1873,7 @@ export default function ConverterSection({
                       return (
                         <div
                           key={preset.id}
-                          className={`group inline-flex items-center rounded-lg border text-xs transition-colors ${
+                          className={`sift-inset-highlight group inline-flex items-center rounded-lg border text-xs transition-colors ${
                             active
                               ? 'border-[var(--accent)]'
                               : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--border-hover)]'
@@ -1420,6 +1885,10 @@ export default function ConverterSection({
                             onClick={() => handleApplyPreset(preset)}
                             className="flex items-center gap-1.5 px-2.5 py-1 text-left font-medium text-[var(--text-primary)]"
                           >
+                            <span
+                              className="h-1.5 w-1.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: 'var(--accent)' }}
+                            />
                             <span className="max-w-[130px] truncate">{preset.name}</span>
                             <span
                               className="font-mono text-[10px] font-semibold uppercase"
@@ -1456,8 +1925,8 @@ export default function ConverterSection({
                 )}
               </div>
 
-              {/* Curseur Qualité / Compression + indicateur estimatif */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3">
+              {/* Curseur Qualité / Compression avec piste remplie dynamiquement */}
+              <div className="sift-inset-highlight rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="converter-quality-slider"
@@ -1469,12 +1938,16 @@ export default function ConverterSection({
                     <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
                       {t(`converter.qualityTiers.${qualityTier}`)}
                     </span>
-                    <span
+                    <motion.span
+                      key={quality}
+                      initial={{ scale: 0.9 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 520, damping: 24 }}
                       className="rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
                       style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
                     >
                       {quality}%
-                    </span>
+                    </motion.span>
                   </div>
                 </div>
                 <input
@@ -1488,7 +1961,8 @@ export default function ConverterSection({
                     setQuality(Number(e.target.value));
                     setActivePresetId(null);
                   }}
-                  className="sift-range mt-2.5 w-full bg-[var(--bg-subtle)]"
+                  style={sliderTrackStyle}
+                  className="sift-range mt-2.5 w-full"
                 />
                 <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
                   <span>10%</span>
@@ -1497,9 +1971,15 @@ export default function ConverterSection({
                 </div>
               </div>
 
-              {/* Toggles natifs animés */}
-              <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
-                <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+              {/* Toggles animés premium avec bordure réactive à l'état actif */}
+              <div className="space-y-1.5">
+                <div
+                  className="sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: willZip ? 'var(--accent-ring)' : 'var(--border-subtle)',
+                  }}
+                >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Archive className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                     <div className="min-w-0">
@@ -1514,7 +1994,7 @@ export default function ConverterSection({
                   <ToggleSwitch
                     id="converter-aszip-toggle"
                     size="sm"
-                    checked={asZip || autoZipNotice}
+                    checked={willZip}
                     disabled={autoZipNotice}
                     ariaLabel={t('converter.asZipLabel')}
                     onChange={(next) => {
@@ -1532,7 +2012,15 @@ export default function ConverterSection({
                       exit={{ opacity: 0, height: 0 }}
                       className="overflow-hidden"
                     >
-                      <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                      <div
+                        className="sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors"
+                        style={{
+                          backgroundColor: 'var(--bg-card)',
+                          borderColor: effectiveMergePdf
+                            ? 'var(--accent-ring)'
+                            : 'var(--border-subtle)',
+                        }}
+                      >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <Layers className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                           <div className="min-w-0">
@@ -1556,7 +2044,13 @@ export default function ConverterSection({
                   )}
                 </AnimatePresence>
 
-                <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <div
+                  className="sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors"
+                  style={{
+                    backgroundColor: 'var(--bg-card)',
+                    borderColor: stripMetadata ? 'var(--accent-ring)' : 'var(--border-subtle)',
+                  }}
+                >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Shield className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                     <div className="min-w-0">
@@ -1578,8 +2072,8 @@ export default function ConverterSection({
                 </div>
               </div>
 
-              {/* Accordéon animé : Options avancées (Redimensionnement + Renommage) */}
-              <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
+              {/* Accordéon animé : Options avancées */}
+              <div className="sift-inset-highlight overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
                 <button
                   id="advanced-options-toggle"
                   type="button"
@@ -1588,7 +2082,7 @@ export default function ConverterSection({
                   className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
                 >
                   <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                     <span>{t('converter.advancedTitle')}</span>
                     {hasCustomAdvanced && (
                       <span
@@ -1692,82 +2186,179 @@ export default function ConverterSection({
               </div>
             </div>
 
-            {/* Footer fixé en bas sans scroll : barre de progression + résultat + gros CTA Convertir */}
-            <div className="shrink-0 space-y-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
-              {/* Barre de progression animée pendant la conversion */}
+            {/* Footer fixe : Carte de résumé en direct + Résultat animé + Bouton Convertir */}
+            <div className="sift-inset-highlight shrink-0 space-y-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-card)]/95 p-3.5">
+              {/* Carte de résumé en direct du pipeline */}
+              <div
+                id="converter-live-summary"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-[11px]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1 font-mono font-semibold">
+                    <span className="text-[var(--text-secondary)]">
+                      {files.length > 0
+                        ? files.length === 1
+                          ? `.${(analysis.enrichedFiles[0]?.ext || 'FILE').toUpperCase()}`
+                          : `${files.length}×`
+                        : 'SOURCE'}
+                    </span>
+                    <ArrowRight className="h-3 w-3 text-[var(--text-muted)]" />
+                    <span style={{ color: 'var(--accent)' }}>{summaryFormatLabel}</span>
+                    <span className="text-[var(--text-muted)]">·</span>
+                    <span className="text-[var(--text-primary)] tabular-nums">{quality}%</span>
+                    {stripMetadata && (
+                      <>
+                        <span className="text-[var(--text-muted)]">·</span>
+                        <span className="font-sans text-[10px] font-medium text-[var(--text-secondary)]">
+                          {t('automation.stepNoExif')}
+                        </span>
+                      </>
+                    )}
+                    {willZip && (
+                      <>
+                        <span className="text-[var(--text-muted)]">·</span>
+                        <span className="font-mono text-[10px] text-[var(--text-secondary)]">
+                          ZIP
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {files.length > 0 ? (
+                    <span className="font-mono text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
+                      {formatFileSize(analysis.totalInputBytes, lang)}
+                    </span>
+                  ) : null}
+                </div>
+
+                <p className="mt-1 truncate font-mono text-[10px] text-[var(--text-muted)]">
+                  {t('converter.summaryOutputLabel')}{' '}
+                  <span className="text-[var(--text-secondary)]">{summaryOutputName}</span>
+                </p>
+              </div>
+
+              {/* Bandeau de résultat animé avec économies & actions directes */}
               <AnimatePresence>
-                {converting && (
+                {lastResult && !converting && (
                   <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden"
+                    id="converter-result-banner"
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ type: 'spring', stiffness: 460, damping: 30 }}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300"
                   >
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
-                      <motion.div
-                        className="h-full w-2/5 rounded-full"
-                        style={{ backgroundColor: 'var(--accent)' }}
-                        animate={{ x: ['-100%', '260%'] }}
-                        transition={{ repeat: Infinity, duration: 1.1, ease: 'easeInOut' }}
-                      />
+                    <div className="flex min-w-0 items-center gap-2">
+                      <motion.span
+                        initial={{ scale: 0.5, rotate: -20 }}
+                        animate={{ scale: 1, rotate: 0 }}
+                        transition={{ type: 'spring', stiffness: 520, damping: 22 }}
+                      >
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      </motion.span>
+                      <div className="min-w-0">
+                        <p className="truncate font-mono text-[11px] font-semibold">
+                          {lastResult.filename}
+                        </p>
+                        <p className="font-mono text-[10px] opacity-90 tabular-nums">
+                          {lastResult.savedBytes > 0 ? (
+                            <>
+                              {t('converter.resultSaved', {
+                                size: formatFileSize(lastResult.savedBytes, lang),
+                              })}{' '}
+                              (<AnimatedSavedPercent value={lastResult.savedPercent} />)
+                            </>
+                          ) : (
+                            formatFileSize(lastResult.size, lang)
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      {analysis.imageFiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => openComparator(analysis.imageFiles[0].id)}
+                          className="rounded-md bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-emerald-500/25"
+                        >
+                          {t('converter.compareShort')}
+                        </button>
+                      )}
+                      {lastResult.downloadUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerDownloadUrl(lastResult.downloadUrl, lastResult.filename)
+                          }
+                          title={t('converter.downloadAgain')}
+                          aria-label={t('converter.downloadAgain')}
+                          className="rounded-md bg-emerald-500/15 p-1 transition-colors hover:bg-emerald-500/25"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* Bandeau résultat rapide */}
-              <AnimatePresence>
-                {lastResult && !converting && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300"
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate font-mono">{lastResult.filename}</span>
-                    </span>
-                    {analysis.imageFiles.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => openComparator(analysis.imageFiles[0].id)}
-                        className="shrink-0 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold hover:bg-emerald-500/25"
-                      >
-                        {t('converter.compareButton')}
-                      </button>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
+              {/* Bouton Convertir repensé (lisible à vide, lumineux prêt, barre intégrée en cours) */}
               <motion.button
+                key={readyPulseKey}
                 id="converter-submit-btn"
                 type="button"
                 disabled={!canConvert}
+                initial={canConvert && !reducedMotion ? { scale: 0.985 } : false}
+                animate={canConvert && !reducedMotion ? { scale: [0.99, 1.01, 1] } : { scale: 1 }}
+                transition={{ duration: 0.28 }}
                 whileTap={canConvert ? { scale: 0.985 } : undefined}
                 onClick={handleConvert}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
-                  canConvert
+                className={`relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl px-5 py-3 text-sm font-semibold transition-all disabled:cursor-not-allowed ${
+                  canConvert || converting
                     ? 'sift-btn-accent'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                    : 'sift-inset-highlight border border-[var(--border-hover)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
                 }`}
               >
-                {converting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>{t('converter.convertingButton')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4" />
-                    <span>
-                      {files.length > 1
-                        ? t('converter.convertButtonCount', { count: files.length })
-                        : t('converter.convertButton')}
-                    </span>
-                  </>
+                {/* Barre de progression lumineuse intégrée dans le bouton */}
+                {converting && (
+                  <motion.span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 bg-white/20"
+                    initial={{ width: '8%' }}
+                    animate={{ width: `${convertProgress}%` }}
+                    transition={{ duration: 0.2, ease: 'easeOut' }}
+                  />
                 )}
+
+                <span className="relative z-10 inline-flex items-center gap-2">
+                  {converting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>{t('converter.convertingButton')}</span>
+                      <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+                        {convertProgress}%
+                      </span>
+                    </>
+                  ) : files.length === 0 ? (
+                    <>
+                      <Download className="h-4 w-4 opacity-70" />
+                      <span>{t('converter.convertButtonIdle')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" />
+                      <span>
+                        {files.length > 1
+                          ? t('converter.convertButtonCount', { count: files.length })
+                          : t('converter.convertButton')}
+                      </span>
+                      <kbd className="ml-1 hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white/90 sm:inline-block">
+                        Ctrl+↵
+                      </kbd>
+                    </>
+                  )}
+                </span>
               </motion.button>
             </div>
           </aside>
@@ -1805,7 +2396,7 @@ export default function ConverterSection({
   }
 
   // =========================================================================
-  // VUE WEB CLASSIQUE / GITHUB PAGES (100 % RÉTROCOMPATIBLE + DESIGN AFFINÉ)
+  // VUE WEB CLASSIQUE / GITHUB PAGES (100 % RÉTROCOMPATIBLE)
   // =========================================================================
   return (
     <section
@@ -1849,7 +2440,7 @@ export default function ConverterSection({
         )}
 
         <div className="mt-8 grid items-start gap-6 lg:grid-cols-12">
-          <div className="space-y-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs sm:p-7 lg:col-span-8">
+          <div className="sift-elevated space-y-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 sm:p-7 lg:col-span-8">
             <div
               id="converter-dropzone"
               role="button"
@@ -1901,7 +2492,7 @@ export default function ConverterSection({
               </p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">{t('converter.dropSubtitle')}</p>
 
-              <span className="mt-4 inline-flex items-center rounded-lg border border-[var(--border-hover)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] shadow-2xs">
+              <span className="sift-btn-secondary mt-4 inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold">
                 {t('converter.browseFiles')}
               </span>
             </div>
@@ -2157,7 +2748,8 @@ export default function ConverterSection({
                     setQuality(Number(e.target.value));
                     setActivePresetId(null);
                   }}
-                  className="sift-range mt-3 w-full bg-[var(--bg-subtle)]"
+                  style={sliderTrackStyle}
+                  className="sift-range mt-3 w-full"
                 />
                 <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                   <span>10%</span>
@@ -2169,7 +2761,10 @@ export default function ConverterSection({
               <div className={`grid gap-3 ${showMergePdf ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
                 <div className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
                   <div className="flex items-start gap-2.5">
-                    <Archive className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <Archive
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      style={{ color: 'var(--accent)' }}
+                    />
                     <div>
                       <p className="text-sm font-medium text-[var(--text-primary)]">
                         {t('converter.asZipLabel')}
@@ -2181,7 +2776,7 @@ export default function ConverterSection({
                   </div>
                   <ToggleSwitch
                     id="converter-aszip-toggle"
-                    checked={asZip || autoZipNotice}
+                    checked={willZip}
                     disabled={autoZipNotice}
                     ariaLabel={t('converter.asZipLabel')}
                     onChange={(next) => {
@@ -2197,7 +2792,10 @@ export default function ConverterSection({
                     style={{ backgroundColor: 'var(--accent-soft)' }}
                   >
                     <div className="flex items-start gap-2.5">
-                      <Layers className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <Layers
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        style={{ color: 'var(--accent)' }}
+                      />
                       <div>
                         <p className="text-sm font-medium text-[var(--text-primary)]">
                           {t('converter.mergePdfLabel')}
@@ -2297,7 +2895,10 @@ export default function ConverterSection({
 
                     <div className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-3">
                       <div className="flex items-start gap-2.5">
-                        <Shield className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                        <Shield
+                          className="mt-0.5 h-4 w-4 shrink-0"
+                          style={{ color: 'var(--accent)' }}
+                        />
                         <div>
                           <p className="text-xs font-semibold text-[var(--text-primary)]">
                             {t('converter.stripMetadataLabel')}
@@ -2371,7 +2972,7 @@ export default function ConverterSection({
                 disabled={!canConvert}
                 whileTap={canConvert ? { scale: 0.99 } : undefined}
                 onClick={handleConvert}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold transition-all disabled:cursor-not-allowed ${
                   canConvert
                     ? 'sift-btn-accent'
                     : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
