@@ -7,7 +7,7 @@ export const FALLBACK_FORMATS = {
       id: 'image',
       label: 'Images',
       inputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff'],
-      outputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'ico', 'pdf'],
+      outputs: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
     },
     document: {
       id: 'document',
@@ -23,11 +23,11 @@ export const FALLBACK_FORMATS = {
     },
   },
   conversions: {
-    png: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'ico', 'pdf'],
-    jpg: ['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'ico', 'pdf'],
-    jpeg: ['jpeg', 'jpg', 'png', 'bmp', 'tiff', 'ico', 'pdf'],
-    bmp: ['bmp', 'png', 'jpg', 'jpeg', 'tiff', 'ico', 'pdf'],
-    tiff: ['tiff', 'png', 'jpg', 'jpeg', 'bmp', 'ico', 'pdf'],
+    png: ['png', 'jpg', 'jpeg', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
+    jpg: ['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
+    jpeg: ['jpeg', 'jpg', 'png', 'bmp', 'tiff', 'webp', 'ico', 'pdf'],
+    bmp: ['bmp', 'png', 'jpg', 'jpeg', 'tiff', 'webp', 'ico', 'pdf'],
+    tiff: ['tiff', 'png', 'jpg', 'jpeg', 'bmp', 'webp', 'ico', 'pdf'],
     txt: ['html', 'pdf', 'txt'],
     md: ['txt', 'html', 'pdf'],
     html: ['txt', 'pdf', 'html'],
@@ -299,6 +299,80 @@ export const api = {
     }),
   clearHistory: () =>
     requestJson('/api/history', {
+      method: 'DELETE',
+    }),
+
+  // Profils de performance (Éco / Normal / Turbo)
+  getSystemSettings: () => requestJson('/api/system/settings'),
+  updateSystemSettings: (payload) =>
+    requestJson('/api/system/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  // Pipelines chaînés (Workflows)
+  getWorkflows: () => requestJson('/api/workflows'),
+  createWorkflow: (payload) =>
+    requestJson('/api/workflows', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateWorkflow: (id, payload) =>
+    requestJson(`/api/workflows/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteWorkflow: (id) =>
+    requestJson(`/api/workflows/${id}`, {
+      method: 'DELETE',
+    }),
+  async runWorkflow(id, files) {
+    const formData = new FormData();
+    for (const file of files) {
+      formData.append('files', file);
+    }
+
+    const res = await fetch(`${API_BASE_URL}/api/workflows/${encodeURIComponent(id)}/run`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!res.ok) {
+      throw await createApiError(res);
+    }
+
+    const blob = await res.blob();
+    const filename = extractFilenameFromDisposition(
+      res.headers.get('Content-Disposition'),
+      'sift-workflow-output',
+    );
+    return { blob, filename };
+  },
+
+  // Dossiers surveillés (Watch Folders) & Journal
+  getWatchFolders: () => requestJson('/api/watch-folders'),
+  createWatchFolder: (payload) =>
+    requestJson('/api/watch-folders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateWatchFolder: (id, payload) =>
+    requestJson(`/api/watch-folders/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  toggleWatchFolder: (id) =>
+    requestJson(`/api/watch-folders/${id}/toggle`, {
+      method: 'POST',
+    }),
+  deleteWatchFolder: (id) =>
+    requestJson(`/api/watch-folders/${id}`, {
+      method: 'DELETE',
+    }),
+  getWatchLogs: (limit = 50) =>
+    requestJson(`/api/watch-folders/logs?limit=${encodeURIComponent(limit)}`),
+  clearWatchLogs: () =>
+    requestJson('/api/watch-folders/logs', {
       method: 'DELETE',
     }),
 };

@@ -7,6 +7,7 @@ import { useTheme } from '../context/ThemeContext.jsx';
 const SECTIONS = [
   { id: 'presentation', key: 'nav.presentation' },
   { id: 'converter', key: 'nav.converter' },
+  { id: 'automation', key: 'nav.automation' },
   { id: 'history', key: 'nav.history' },
   { id: 'downloads', key: 'nav.downloads' },
   { id: 'contact', key: 'nav.contact' },
@@ -146,7 +147,7 @@ export default function Navbar({
                   id={`nav-link-${id}`}
                   href={`#${id}`}
                   onClick={() => handleNavClick(id)}
-                  className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150 lg:px-3 ${
+                  className={`whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium transition-colors duration-150 lg:px-2.5 lg:text-sm ${
                     isActive
                       ? 'bg-slate-100 text-[#0F172A] dark:bg-slate-800/90 dark:text-white'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-[#0F172A] dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-100'
