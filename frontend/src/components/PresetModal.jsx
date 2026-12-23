@@ -1,6 +1,8 @@
 import { X } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext.jsx';
+import ToggleSwitch from './ToggleSwitch.jsx';
 
 export default function PresetModal({
   editingPreset,
@@ -52,9 +54,11 @@ export default function PresetModal({
     }
   };
 
+  const qualityFillPct = ((quality - 10) / 90) * 100;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 p-4 backdrop-blur-xs dark:bg-black/65"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="preset-modal-title"
@@ -62,11 +66,16 @@ export default function PresetModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md animate-sift-in rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4 dark:border-slate-800">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.16 }}
+        className="sift-elevated w-full max-w-md rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] p-6 shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-4">
           <h3
             id="preset-modal-title"
-            className="text-base font-semibold tracking-tight text-[#0F172A] dark:text-white"
+            className="text-base font-semibold tracking-tight text-[var(--text-primary)]"
           >
             {editingPreset ? t('presets.modalEditTitle') : t('presets.modalCreateTitle')}
           </h3>
@@ -74,7 +83,7 @@ export default function PresetModal({
             id="preset-modal-close"
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-1.5 text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
             aria-label={t('presets.cancel')}
           >
             <X className="h-4 w-4" />
@@ -83,7 +92,7 @@ export default function PresetModal({
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-600 dark:text-red-300">
               {error}
             </div>
           )}
@@ -91,7 +100,7 @@ export default function PresetModal({
           <div>
             <label
               htmlFor="preset-name-input"
-              className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('presets.nameLabel')}
             </label>
@@ -102,7 +111,7 @@ export default function PresetModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('presets.namePlaceholder')}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] outline-none transition-colors placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
             />
           </div>
 
@@ -110,7 +119,7 @@ export default function PresetModal({
             <div>
               <label
                 htmlFor="preset-format-select"
-                className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)]"
               >
                 {t('presets.formatLabel')}
               </label>
@@ -118,7 +127,7 @@ export default function PresetModal({
                 id="preset-format-select"
                 value={targetFormat}
                 onChange={(e) => setTargetFormat(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-[#0F172A] outline-none transition-colors focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2.5 font-mono text-sm text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent)]"
               >
                 <option value="same">{t('presets.sameFormatOption')}</option>
                 {outputFormats.map((fmt) => (
@@ -132,14 +141,14 @@ export default function PresetModal({
             <div>
               <label
                 htmlFor="preset-quality-input"
-                className="mb-1.5 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]"
               >
                 <span>{t('presets.qualityLabel')}</span>
-                <span className="font-mono text-[#2563EB] tabular-nums dark:text-blue-400">
+                <span className="font-mono tabular-nums" style={{ color: 'var(--accent)' }}>
                   {quality}%
                 </span>
               </label>
-              <div className="flex h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50/70 px-3 dark:border-slate-700 dark:bg-slate-950">
+              <div className="flex h-[42px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3">
                 <input
                   id="preset-quality-input"
                   type="range"
@@ -148,29 +157,32 @@ export default function PresetModal({
                   step={5}
                   value={quality}
                   onChange={(e) => setQuality(Number(e.target.value))}
-                  className="sift-range w-full bg-slate-200 dark:bg-slate-800"
+                  style={{
+                    background: `linear-gradient(to right, var(--accent) 0%, var(--accent-end) ${qualityFillPct}%, var(--bg-subtle) ${qualityFillPct}%, var(--bg-subtle) 100%)`,
+                  }}
+                  className="sift-range w-full"
                 />
               </div>
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200/90 bg-slate-50/60 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+          <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5">
+            <span className="text-sm font-medium text-[var(--text-primary)]">
               {t('presets.asZipLabel')}
             </span>
-            <input
-              id="preset-aszip-checkbox"
-              type="checkbox"
+            <ToggleSwitch
+              id="preset-aszip-toggle"
+              size="sm"
               checked={asZip}
-              onChange={(e) => setAsZip(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 accent-[#2563EB]"
+              ariaLabel={t('presets.asZipLabel')}
+              onChange={setAsZip}
             />
-          </label>
+          </div>
 
           <div>
             <label
               htmlFor="preset-description-input"
-              className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)]"
             >
               {t('presets.descriptionLabel')}
             </label>
@@ -180,7 +192,7 @@ export default function PresetModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t('presets.descriptionPlaceholder')}
-              className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-[#0F172A] outline-none transition-colors placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500"
+              className="w-full resize-none rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
             />
           </div>
 
@@ -188,7 +200,7 @@ export default function PresetModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+              className="sift-btn-secondary rounded-xl px-4 py-2 text-sm font-medium"
             >
               {t('presets.cancel')}
             </button>
@@ -196,7 +208,7 @@ export default function PresetModal({
               id="preset-modal-submit"
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-60"
+              className="sift-btn-accent rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting
                 ? t('presets.saving')
@@ -206,7 +218,7 @@ export default function PresetModal({
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }

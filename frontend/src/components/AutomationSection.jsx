@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  ChevronRight,
   Cpu,
   Download,
   Edit3,
@@ -19,6 +20,7 @@ import {
   Plus,
   RefreshCw,
   Shield,
+  Sparkles,
   Trash2,
   Workflow,
   X,
@@ -1040,7 +1042,9 @@ export default function AutomationSection({
           <h3 className="text-sm font-bold tracking-tight text-[var(--text-primary)] sm:text-base">
             {t('automation.perfTitle')}
           </h3>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">{t('automation.perfSubtitle')}</p>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+            {IS_STANDALONE ? t('automation.perfSubtitleStandalone') : t('automation.perfSubtitle')}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1052,15 +1056,19 @@ export default function AutomationSection({
             id="perf-active-concurrency"
             className="sift-inset-highlight rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
           >
-            {t('automation.concurrencyBadge', { count: perfConfig.concurrency })}
+            {IS_STANDALONE
+              ? t('automation.tasksBadgeStandalone', { count: perfConfig.concurrency })
+              : t('automation.concurrencyBadge', { count: perfConfig.concurrency })}
           </span>
           <span
             id="perf-active-threads"
             className="sift-inset-highlight rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums"
           >
-            {perfConfig.ffmpegThreads === 0
-              ? t('automation.threadsAuto')
-              : t('automation.threadsBadge', { threads: perfConfig.ffmpegThreads })}
+            {IS_STANDALONE
+              ? t('automation.browserParallelBadge')
+              : perfConfig.ffmpegThreads === 0
+                ? t('automation.threadsAuto')
+                : t('automation.threadsBadge', { threads: perfConfig.ffmpegThreads })}
           </span>
         </div>
       </div>
@@ -1102,7 +1110,9 @@ export default function AutomationSection({
                 )}
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                {t(`automation.profiles.${id}.desc`)}
+                {IS_STANDALONE
+                  ? t(`automation.profilesStandalone.${id}.desc`)
+                  : t(`automation.profiles.${id}.desc`)}
               </p>
             </motion.button>
           );
@@ -1197,14 +1207,17 @@ export default function AutomationSection({
                     {steps.map((step, index) => (
                       <span
                         key={`${wf.id}-step-${index}`}
-                        className="inline-flex items-center gap-1.5"
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
-                        <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+                        {index > 0 && (
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] opacity-65"
+                          />
+                        )}
+                        <span className="sift-inset-highlight rounded-md border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
                           {step}
                         </span>
-                        {index < steps.length - 1 && (
-                          <ArrowRight className="h-3 w-3 shrink-0 text-[var(--text-muted)] opacity-60" />
-                        )}
                       </span>
                     ))}
                   </div>
@@ -1311,33 +1324,67 @@ export default function AutomationSection({
       {IS_STANDALONE ? (
         <div
           id="watch-folders-standalone-banner"
-          className="flex flex-col gap-4 rounded-2xl border border-[var(--accent-ring)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
-          style={{ backgroundColor: 'var(--accent-soft)' }}
+          className="sift-elevated relative overflow-hidden rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] p-5 sm:p-6"
         >
-          <div className="flex items-start gap-3.5">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-card)] shadow-2xs ring-1 ring-[var(--border-subtle)]"
-              style={{ color: 'var(--accent)' }}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 right-0 h-56 w-56 rounded-full opacity-35 blur-3xl"
+            style={{ backgroundColor: 'var(--accent-soft)' }}
+          />
+          <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-xl space-y-3">
+              <div className="flex items-start gap-3">
+                <div
+                  className="sift-inset-highlight flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-ring)]"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <Monitor className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-[var(--text-primary)] sm:text-base">
+                    {t('automation.watchStandaloneTitle')}
+                  </h4>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    {t('automation.watchStandaloneDesc')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Mini aperçu visuel d'un dossier entrant -> converti automatiquement */}
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]/90 px-3.5 py-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+                  <FolderOpen className="h-3.5 w-3.5 text-amber-500" />
+                  <span>{t('automation.watchFlowIn')}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <span
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold"
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>{t('automation.watchFlowAuto')}</span>
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>{t('automation.watchFlowOut')}</span>
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <a
+              id="watch-standalone-downloads-btn"
+              href="#downloads"
+              className="sift-btn-accent inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"
             >
-              <Monitor className="h-5 w-5" />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-[var(--text-primary)]">
-                {t('automation.watchStandaloneTitle')}
-              </h4>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
-                {t('automation.watchStandaloneDesc')}
-              </p>
-            </div>
+              <Download className="h-4 w-4" />
+              <span>{t('automation.watchStandaloneCta')}</span>
+            </a>
           </div>
-          <a
-            id="watch-standalone-downloads-btn"
-            href="#downloads"
-            className="sift-btn-accent inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold"
-          >
-            <Download className="h-4 w-4" />
-            <span>{t('automation.watchStandaloneCta')}</span>
-          </a>
         </div>
       ) : (
         <>
@@ -1732,7 +1779,7 @@ export default function AutomationSection({
             {t('automation.title')}
           </h2>
           <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-            {t('automation.subtitle')}
+            {IS_STANDALONE ? t('automation.subtitleStandalone') : t('automation.subtitle')}
           </p>
         </div>
 

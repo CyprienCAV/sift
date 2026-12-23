@@ -1,519 +1,410 @@
-import {
-  Cpu,
-  Loader2,
-  Menu,
-  Minimize2,
-  Monitor,
-  Moon,
-  Power,
-  ShieldCheck,
-  Sun,
-  Usb,
-  X,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { IS_STANDALONE, api } from '../api/client.js';
+import { Check, Cpu, Menu, Moon, ShieldCheck, Sun, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { IS_STANDALONE } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
-import { useTheme } from '../context/ThemeContext.jsx';
-import { hideToTray, isTauriDesktop, quitApp } from '../utils/desktopBridge.js';
-
+import { usePreferences } from '../context/PreferencesContext.jsx';
+import { ACCENT_LIST, ACCENT_PRESETS } from '../context/preferencesConfig.js';
 import SiftLogo from './SiftLogo.jsx';
 
-const SECTIONS = [
-  { id: 'presentation', key: 'nav.presentation' },
-  { id: 'converter', key: 'nav.converter' },
+const WEB_SECTIONS = [
+  { id: 'converter', key: 'nav.converterShort' },
   { id: 'automation', key: 'nav.automation' },
   { id: 'history', key: 'nav.history' },
-  { id: 'downloads', key: 'nav.downloads' },
-  { id: 'contact', key: 'nav.contact' },
+  { id: 'downloads', key: 'nav.downloadsShort' },
 ];
 
+function GitHubIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.08 11.08 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.79 1.07.79 2.16 0 1.56-.01 2.82-.01 3.2 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+    </svg>
+  );
+}
+
 export default function Navbar({
-  apiOnline,
   ffmpegInstalled = false,
   onOpenEngines,
-  onPortableShutdown,
-  onNotify,
 }) {
-  const { isDark, toggleTheme } = useTheme();
+  const { preferences, isDark, toggleTheme, setAccent } = usePreferences();
   const { lang, setLang, t } = useLanguage();
-  const [activeSection, setActiveSection] = useState('presentation');
+  const [activeSection, setActiveSection] = useState('');
+  const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [accentMenuOpen, setAccentMenuOpen] = useState(false);
+  const accentMenuRef = useRef(null);
 
-  const tauriDesktop = isTauriDesktop();
-  const [runtimeMode, setRuntimeMode] = useState(() =>
-    IS_STANDALONE ? 'web-standalone' : tauriDesktop ? 'desktop' : 'standard',
-  );
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [shuttingDown, setShuttingDown] = useState(false);
-
-  const isPortable = runtimeMode === 'portable';
-  const isDesktop = runtimeMode === 'desktop';
-  const isStandalone = runtimeMode === 'web-standalone';
+  const activeAccentSwatch =
+    ACCENT_PRESETS[preferences.accent]?.swatch || ACCENT_PRESETS.blue.swatch;
 
   useEffect(() => {
-    let cancelled = false;
-    api
-      .getSystemInfo()
-      .then((info) => {
-        if (!cancelled) {
-          if (
-            info?.mode === 'portable' ||
-            info?.mode === 'desktop' ||
-            info?.mode === 'web-standalone'
-          ) {
-            setRuntimeMode(info.mode);
-          } else {
-            setRuntimeMode(
-              IS_STANDALONE ? 'web-standalone' : isTauriDesktop() ? 'desktop' : 'standard',
-            );
-          }
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setRuntimeMode(
-            IS_STANDALONE ? 'web-standalone' : isTauriDesktop() ? 'desktop' : 'standard',
-          );
-        }
-      });
+    const updateScrollState = () => {
+      setScrolled(window.scrollY > 12);
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    const updateActiveSection = () => {
       const nearBottom =
-        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 60;
       if (nearBottom) {
-        setActiveSection('contact');
+        setActiveSection('downloads');
         return;
       }
 
-      let current = SECTIONS[0].id;
-      for (const { id } of SECTIONS) {
+      let current = '';
+      for (const { id } of WEB_SECTIONS) {
         const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= 140) {
+        if (el && el.getBoundingClientRect().top <= 160) {
           current = id;
         }
       }
       setActiveSection(current);
     };
 
-    updateActiveSection();
-    window.addEventListener('scroll', updateActiveSection, { passive: true });
-    return () => window.removeEventListener('scroll', updateActiveSection);
+    updateScrollState();
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    return () => window.removeEventListener('scroll', updateScrollState);
   }, []);
 
   useEffect(() => {
-    if (!confirmOpen) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape' && !shuttingDown) {
-        setConfirmOpen(false);
+    if (!accentMenuOpen) return undefined;
+    const handleOutside = (e) => {
+      if (accentMenuRef.current && !accentMenuRef.current.contains(e.target)) {
+        setAccentMenuOpen(false);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmOpen, shuttingDown]);
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setAccentMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [accentMenuOpen]);
 
   const handleNavClick = (id) => {
     setActiveSection(id);
     setMobileOpen(false);
   };
 
-  const handleHideToTray = async () => {
-    try {
-      await hideToTray();
-    } catch {
-      // Ignore hors Tauri
-    }
-  };
-
-  const handleConfirmShutdown = async () => {
-    setShuttingDown(true);
-    try {
-      if (isDesktop && tauriDesktop) {
-        await quitApp();
-        return;
-      }
-      await api.shutdownPortableServer();
-      setConfirmOpen(false);
-      onPortableShutdown?.();
-    } catch (err) {
-      setShuttingDown(false);
-      onNotify?.({
-        type: 'error',
-        message: err?.message || t('portable.shutdownError'),
-      });
-    }
-  };
-
   return (
-    <>
-      <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          {/* Marque, Logo 100 % transparent & Badge discret Mode */}
-          <div className="flex shrink-0 items-center gap-2.5">
-            <a
-              id="nav-brand-logo"
-              href="#presentation"
-              onClick={() => handleNavClick('presentation')}
-              className="group flex shrink-0 items-center gap-2.5 focus:outline-none"
+    <header
+      id="web-navbar"
+      className={`sticky top-0 z-40 transition-all duration-200 ${
+        scrolled
+          ? 'sift-inset-highlight border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/82 shadow-[0_8px_30px_-20px_rgba(0,0,0,0.45)] backdrop-blur-xl'
+          : 'border-b border-transparent bg-[var(--bg-app)]/75 backdrop-blur-md'
+      }`}
+    >
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        {/* Gauche : Logo transparent + Sift + badge discret Web Local */}
+        <div className="flex shrink-0 items-center gap-2.5">
+          <a
+            id="nav-brand-logo"
+            href="#presentation"
+            onClick={() => handleNavClick('')}
+            className="group flex shrink-0 items-center gap-2.5 focus:outline-none"
+          >
+            <SiftLogo size={28} interactive />
+            <span className="text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
+              Sift
+            </span>
+          </a>
+
+          {IS_STANDALONE && (
+            <span
+              id="standalone-mode-badge"
+              title={t('standalone.badgeTitle')}
+              className="sift-inset-highlight inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
             >
-              <SiftLogo
-                size={28}
-                className="transition-transform duration-150 group-hover:scale-[1.06]"
-              />
-              <span className="text-[17px] font-semibold tracking-tight text-[var(--text-primary)]">
-                Sift
-              </span>
-            </a>
+              <ShieldCheck className="h-3 w-3 shrink-0" />
+              <span>{t('standalone.badge')}</span>
+            </span>
+          )}
+        </div>
 
-            {isPortable && (
-              <span
-                id="portable-mode-badge"
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#2563EB]/25 bg-[#2563EB]/[0.07] px-2.5 py-0.5 text-[11px] font-semibold text-[#2563EB] dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-blue-300"
-              >
-                <Usb className="h-3 w-3 shrink-0" />
-                <span>{t('portable.badge')}</span>
-              </span>
-            )}
-
-            {isDesktop && (
-              <span
-                id="desktop-mode-badge"
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-indigo-200/90 bg-indigo-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:border-indigo-400/30 dark:bg-indigo-500/15 dark:text-indigo-300"
-              >
-                <Monitor className="h-3 w-3 shrink-0" />
-                <span>{t('desktop.badge')}</span>
-              </span>
-            )}
-
-            {isStandalone && (
-              <span
-                id="standalone-mode-badge"
-                title={t('standalone.badgeTitle')}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200/90 bg-emerald-50/80 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
-              >
-                <ShieldCheck className="h-3 w-3 shrink-0" />
-                <span>{t('standalone.badge')}</span>
-              </span>
-            )}
-          </div>
-
-          {/* Navigation principale (Desktop) */}
-          <nav aria-label="Navigation principale" className="hidden items-center gap-0.5 lg:gap-1 md:flex">
-            {SECTIONS.map(({ id, key }) => {
-              const isActive = activeSection === id;
-              return (
-                <a
-                  key={id}
-                  id={`nav-link-${id}`}
-                  href={`#${id}`}
-                  onClick={() => handleNavClick(id)}
-                  className={`whitespace-nowrap rounded-lg px-2 py-2 text-[13px] font-medium transition-colors duration-150 lg:px-2.5 lg:text-sm ${
-                    isActive
-                      ? 'bg-slate-100 text-[#0F172A] dark:bg-slate-800/90 dark:text-white'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-[#0F172A] dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {t(key)}
-                </a>
-              );
-            })}
-          </nav>
-
-          {/* Actions globales : statut API, Moteurs, Quitter USB (si portable), Switch FR/EN, Switch Thème */}
-          <div className="flex shrink-0 items-center gap-2">
-            {/* Indicateur discret d'état du backend */}
-            <div
-              title={apiOnline ? t('nav.apiOnline') : t('nav.apiOffline')}
-              className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/90 bg-slate-50/80 px-2.5 py-1.5 text-xs font-medium text-slate-600 sm:flex dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-400"
-            >
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${
-                  apiOnline ? 'bg-emerald-500' : 'bg-amber-500'
+        {/* Centre : 4 liens max avec pastille active coulissante */}
+        <nav
+          aria-label="Navigation principale"
+          className="hidden items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/70 p-1 lg:flex"
+        >
+          {WEB_SECTIONS.map(({ id, key }) => {
+            const isActive = activeSection === id;
+            return (
+              <a
+                key={id}
+                id={`nav-link-${id}`}
+                href={`#${id}`}
+                onClick={() => handleNavClick(id)}
+                className={`relative whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
+                  isActive
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
-              />
-              <span className="hidden 2xl:inline">
-                {apiOnline ? t('nav.apiOnline') : t('nav.apiOffline')}
-              </span>
-            </div>
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="web-nav-pill"
+                    transition={{ type: 'spring', stiffness: 520, damping: 36 }}
+                    className="sift-inset-highlight absolute inset-0 rounded-lg bg-[var(--bg-card)] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{t(key)}</span>
+              </a>
+            );
+          })}
+        </nav>
 
-            {/* Bouton discret Moteurs modulaires (/engines) */}
+        {/* Droite : Moteurs (standard uniquement), Accent rapide, FR/EN, Thème, GitHub, Mobile */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {!IS_STANDALONE && (
             <button
               id="nav-engines-btn"
               type="button"
               onClick={onOpenEngines}
               title={ffmpegInstalled ? t('nav.enginesReadyTitle') : t('nav.enginesOptionalTitle')}
-              className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-[#0F172A] sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+              className="sift-btn-secondary hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium sm:inline-flex"
             >
-              <Cpu className="h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-blue-400" />
+              <Cpu className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
               <span>{t('nav.engines')}</span>
               <span
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  ffmpegInstalled
-                    ? 'bg-emerald-500'
-                    : 'bg-slate-300 dark:bg-slate-600'
+                  ffmpegInstalled ? 'bg-emerald-500' : 'bg-slate-400/70'
                 }`}
               />
             </button>
+          )}
 
-            {/* Bouton d'arrêt sécurisé (affiché uniquement en mode portable USB) */}
-            {isPortable && (
-              <button
-                id="portable-shutdown-btn"
-                type="button"
-                onClick={() => setConfirmOpen(true)}
-                className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-200/90 bg-red-50/70 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:border-red-300 hover:bg-red-100/80 sm:inline-flex dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20"
-              >
-                <Power className="h-3.5 w-3.5 shrink-0" />
-                <span>{t('portable.quitButton')}</span>
-              </button>
-            )}
-
-            {/* Actions discrètes Desktop ++ : réduire dans le tray & quitter complètement */}
-            {isDesktop && (
-              <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
-                {tauriDesktop && (
-                  <button
-                    id="desktop-minimize-tray-btn"
-                    type="button"
-                    onClick={handleHideToTray}
-                    title={t('desktop.minimizeToTray')}
-                    aria-label={t('desktop.minimizeToTray')}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#0F172A] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                  >
-                    <Minimize2 className="h-4 w-4" />
-                  </button>
-                )}
-                <button
-                  id="desktop-quit-btn"
-                  type="button"
-                  onClick={() => setConfirmOpen(true)}
-                  title={t('desktop.quitApp')}
-                  aria-label={t('desktop.quitApp')}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-200/90 bg-red-50/70 text-red-700 transition-colors hover:border-red-300 hover:bg-red-100/80 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20"
-                >
-                  <Power className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-
-            {/* Switch Langue FR / EN */}
-            <div
-              role="group"
-              aria-label={t('nav.switchLang')}
-              className="flex items-center rounded-lg border border-slate-200/90 bg-slate-50/80 p-0.5 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <button
-                id="lang-switch-fr"
-                type="button"
-                onClick={() => setLang('fr')}
-                className={`rounded-md px-2 py-1 text-xs font-semibold transition-all duration-150 ${
-                  lang === 'fr'
-                    ? 'bg-white text-[#0F172A] shadow-xs dark:bg-slate-800 dark:text-white'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                FR
-              </button>
-              <button
-                id="lang-switch-en"
-                type="button"
-                onClick={() => setLang('en')}
-                className={`rounded-md px-2 py-1 text-xs font-semibold transition-all duration-150 ${
-                  lang === 'en'
-                    ? 'bg-white text-[#0F172A] shadow-xs dark:bg-slate-800 dark:text-white'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                EN
-              </button>
-            </div>
-
-            {/* Switch Thème Clair / Sombre */}
+          {/* Sélecteur rapide des 5 couleurs d'accentuation */}
+          <div ref={accentMenuRef} className="relative">
             <button
-              id="theme-toggle-btn"
+              id="nav-accent-btn"
               type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? t('nav.themeLight') : t('nav.themeDark')}
-              title={isDark ? t('nav.themeLight') : t('nav.themeDark')}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-600 transition-colors duration-150 hover:bg-slate-50 hover:text-[#0F172A] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              onClick={() => setAccentMenuOpen((prev) => !prev)}
+              aria-label={t('nav.accentColor')}
+              aria-expanded={accentMenuOpen}
+              title={t('nav.accentColor')}
+              className="sift-btn-secondary flex h-9 w-9 items-center justify-center rounded-lg"
             >
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              <span
+                className="h-3.5 w-3.5 rounded-full ring-2 ring-white/40 transition-transform"
+                style={{
+                  backgroundColor: activeAccentSwatch,
+                  boxShadow: '0 0 10px var(--accent-ring)',
+                }}
+              />
             </button>
 
-            {/* Bouton Menu Mobile */}
+            <AnimatePresence>
+              {accentMenuOpen && (
+                <motion.div
+                  id="nav-accent-popover"
+                  initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.97 }}
+                  transition={{ duration: 0.14 }}
+                  className="sift-elevated absolute right-0 mt-2 w-44 rounded-xl border border-[var(--border-hover)] bg-[var(--bg-card)] p-2 shadow-xl"
+                >
+                  <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                    {t('nav.accentColor')}
+                  </p>
+                  <div className="mt-1 space-y-0.5">
+                    {ACCENT_LIST.map((preset) => {
+                      const active = preferences.accent === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          id={`nav-accent-option-${preset.id}`}
+                          type="button"
+                          onClick={() => {
+                            setAccent(preset.id);
+                            setAccentMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${
+                            active
+                              ? 'text-[var(--text-primary)]'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                          }`}
+                          style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="h-3 w-3 rounded-full"
+                              style={{ backgroundColor: preset.swatch }}
+                            />
+                            <span>{t(`settings.accents.${preset.id}`)}</span>
+                          </span>
+                          {active && (
+                            <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Switch Langue FR / EN */}
+          <div
+            role="group"
+            aria-label={t('nav.switchLang')}
+            className="sift-inset-highlight flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5"
+          >
             <button
-              id="mobile-menu-toggle"
+              id="lang-switch-fr"
               type="button"
-              onClick={() => setMobileOpen((prev) => !prev)}
-              aria-label={mobileOpen ? t('nav.closeMenu') : t('nav.openMenu')}
-              aria-expanded={mobileOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200/90 bg-white text-slate-700 transition-colors hover:bg-slate-50 md:hidden dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              onClick={() => setLang('fr')}
+              className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-all duration-150 ${
+                lang === 'fr'
+                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
             >
-              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              FR
+            </button>
+            <button
+              id="lang-switch-en"
+              type="button"
+              onClick={() => setLang('en')}
+              className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-all duration-150 ${
+                lang === 'en'
+                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              EN
             </button>
           </div>
-        </div>
 
-        {/* Menu déroulant Mobile */}
+          {/* Switch Thème Clair / Sombre */}
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? t('nav.themeLight') : t('nav.themeDark')}
+            title={isDark ? t('nav.themeLight') : t('nav.themeDark')}
+            className="sift-btn-secondary flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          {/* Lien icône GitHub */}
+          <a
+            id="nav-github-link"
+            href="https://github.com/CyprienCAV/sift"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub"
+            title="GitHub — CyprienCAV/sift"
+            className="sift-btn-secondary hidden h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:flex"
+          >
+            <GitHubIcon className="h-4 w-4" />
+          </a>
+
+          {/* Bouton Menu Mobile sous lg */}
+          <button
+            id="mobile-menu-toggle"
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label={mobileOpen ? t('nav.closeMenu') : t('nav.openMenu')}
+            aria-expanded={mobileOpen}
+            className="sift-btn-secondary flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] lg:hidden"
+          >
+            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Menu mobile animé */}
+      <AnimatePresence>
         {mobileOpen && (
-          <div className="border-t border-slate-200/80 bg-white px-4 py-3 md:hidden dark:border-slate-800 dark:bg-[#0B1120]">
-            <nav className="flex flex-col gap-1">
-              {SECTIONS.map(({ id, key }) => {
+          <motion.div
+            id="mobile-nav-drawer"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 backdrop-blur-xl lg:hidden"
+          >
+            <nav className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-3.5 sm:px-6">
+              {WEB_SECTIONS.map(({ id, key }) => {
                 const isActive = activeSection === id;
                 return (
                   <a
                     key={id}
                     href={`#${id}`}
                     onClick={() => handleNavClick(id)}
-                    className={`rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                    className={`rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                       isActive
-                        ? 'bg-slate-100 text-[#0F172A] dark:bg-slate-800 dark:text-white'
-                        : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/50'
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                     }`}
+                    style={isActive ? { backgroundColor: 'var(--accent-soft)' } : undefined}
                   >
                     {t(key)}
                   </a>
                 );
               })}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  onOpenEngines?.();
-                }}
-                className="mt-1 inline-flex items-center justify-between rounded-lg border border-slate-200/90 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Cpu className="h-4 w-4 text-[#2563EB] dark:text-blue-400" />
-                  <span>{t('nav.engines')}</span>
-                </span>
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    ffmpegInstalled ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-slate-600'
-                  }`}
-                />
-              </button>
-
-              {isPortable && (
+              {!IS_STANDALONE && (
                 <button
                   type="button"
                   onClick={() => {
                     setMobileOpen(false);
-                    setConfirmOpen(true);
+                    onOpenEngines?.();
                   }}
-                  className="mt-2 inline-flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+                  className="sift-btn-secondary mt-1 inline-flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium"
                 >
-                  <Power className="h-4 w-4" />
-                  <span>{t('portable.quitButton')}</span>
+                  <span className="inline-flex items-center gap-2">
+                    <Cpu className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                    <span>{t('nav.engines')}</span>
+                  </span>
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      ffmpegInstalled ? 'bg-emerald-500' : 'bg-slate-400/70'
+                    }`}
+                  />
                 </button>
               )}
 
-              {isDesktop && (
-                <div className="mt-2 flex gap-2">
-                  {tauriDesktop && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileOpen(false);
-                        handleHideToTray();
-                      }}
-                      className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      <Minimize2 className="h-4 w-4" />
-                      <span>Tray</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      setConfirmOpen(true);
-                    }}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
-                  >
-                    <Power className="h-4 w-4" />
-                    <span>{t('desktop.quitApp')}</span>
-                  </button>
+              <div className="mt-2 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+                <div className="flex items-center gap-1.5">
+                  {ACCENT_LIST.map((preset) => {
+                    const active = preferences.accent === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setAccent(preset.id)}
+                        aria-label={t(`settings.accents.${preset.id}`)}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full border transition-transform ${
+                          active ? 'scale-110 border-[var(--text-primary)]' : 'border-transparent'
+                        }`}
+                      >
+                        <span
+                          className="h-4 w-4 rounded-full"
+                          style={{ backgroundColor: preset.swatch }}
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </nav>
-          </div>
-        )}
-      </header>
 
-      {/* Modale de confirmation avant arrêt sécurisé (USB Portable ou Desktop ++) */}
-      {confirmOpen && (
-        <div
-          id="portable-confirm-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="portable-confirm-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 backdrop-blur-xs dark:bg-black/70"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !shuttingDown) {
-              setConfirmOpen(false);
-            }
-          }}
-        >
-          <div className="w-full max-w-md animate-sift-in rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400">
-                <Power className="h-5 w-5" />
-              </div>
-              <div>
-                <h3
-                  id="portable-confirm-title"
-                  className="text-base font-semibold tracking-tight text-[#0F172A] dark:text-white"
+                <a
+                  href="https://github.com/CyprienCAV/sift"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
                 >
-                  {isDesktop ? t('desktop.confirmTitle') : t('portable.confirmTitle')}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  {isDesktop ? t('desktop.confirmMessage') : t('portable.confirmMessage')}
-                </p>
+                  <GitHubIcon className="h-3.5 w-3.5" />
+                  <span>GitHub</span>
+                </a>
               </div>
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={shuttingDown}
-                onClick={() => setConfirmOpen(false)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-              >
-                {t('portable.cancel')}
-              </button>
-              <button
-                id="portable-confirm-shutdown-btn"
-                type="button"
-                disabled={shuttingDown}
-                onClick={handleConfirmShutdown}
-                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-red-700 disabled:opacity-60"
-              >
-                {shuttingDown ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>{t('portable.stopping')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Power className="h-4 w-4" />
-                    <span>
-                      {isDesktop ? t('desktop.confirmAction') : t('portable.confirmAction')}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+            </nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </header>
   );
 }

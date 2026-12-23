@@ -42,7 +42,6 @@ import {
 } from '../utils/desktopBridge.js';
 import CompareSliderModal from './CompareSliderModal.jsx';
 import PresetModal from './PresetModal.jsx';
-import PresetsPanel from './PresetsPanel.jsx';
 import ToggleSwitch from './ToggleSwitch.jsx';
 
 const BROWSER_PREVIEWABLE_IMAGES = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp']);
@@ -53,6 +52,14 @@ const FLOATING_BADGES = [
   { label: '.WEBP', x: '11%', y: '72%', dur: 5.0, delay: 0.9 },
   { label: '.JSON', x: '84%', y: '70%', dur: 4.8, delay: 0.6 },
   { label: '.MP4', x: '68%', y: '14%', dur: 5.5, delay: 1.2 },
+];
+
+const STANDALONE_FLOATING_BADGES = [
+  { label: '.PNG', x: '14%', y: '22%', dur: 4.6, delay: 0 },
+  { label: '.PDF', x: '81%', y: '20%', dur: 5.2, delay: 0.4 },
+  { label: '.WEBP', x: '11%', y: '72%', dur: 5.0, delay: 0.9 },
+  { label: '.JSON', x: '84%', y: '70%', dur: 4.8, delay: 0.6 },
+  { label: '.CSV', x: '68%', y: '14%', dur: 5.5, delay: 1.2 },
 ];
 
 const MEDIA_PREVIEW_FORMATS = ['mp4', 'webm', 'mov', 'gif', 'mp3', 'wav', 'ogg', 'flac'];
@@ -1082,13 +1089,13 @@ export default function ConverterSection({
     t,
   ]);
 
-  // Raccourcis clavier Studio : Ctrl+O (ouvrir fichiers) & Ctrl+Enter (convertir)
+  // Raccourcis clavier Studio : Ctrl+O (Desktop) & Ctrl+Enter (convertir)
   useEffect(() => {
-    if (!isDesktopShell) return undefined;
     const handleShortcuts = (event) => {
       if (!(event.ctrlKey || event.metaKey)) return;
+      if (isEditableElement(event.target)) return;
       const key = event.key.toLowerCase();
-      if (key === 'o') {
+      if (isDesktopShell && key === 'o') {
         event.preventDefault();
         fileInputRef.current?.click();
       } else if (event.key === 'Enter' && canConvert) {
@@ -1208,36 +1215,71 @@ export default function ConverterSection({
                 transition={{ duration: 0.14 }}
               >
                 {formatCategoryTab === 'media' && !ffmpegUnlocked ? (
-                  <div
-                    id="format-media-locked-card"
-                    className="sift-inset-highlight flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                        <Lock className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                        <span>{t('converter.mediaUnlockTitle')}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {MEDIA_PREVIEW_FORMATS.map((fmt) => (
-                          <span
-                            key={fmt}
-                            className="rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--text-muted)]"
-                          >
-                            .{fmt}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <button
-                      id="converter-unlock-ffmpeg-link"
-                      type="button"
-                      onClick={onOpenEngines}
-                      className="sift-btn-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  IS_STANDALONE ? (
+                    <div
+                      id="format-media-standalone-card"
+                      className="sift-inset-highlight flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-3"
                     >
-                      <Cpu className="h-3.5 w-3.5" />
-                      <span>{t('converter.mediaUnlockCta')}</span>
-                    </button>
-                  </div>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <Lock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                          <span>{t('converter.mediaStandaloneTitle')}</span>
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                          {t('converter.mediaStandaloneDesc')}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {MEDIA_PREVIEW_FORMATS.map((fmt) => (
+                            <span
+                              key={fmt}
+                              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--text-muted)]"
+                            >
+                              .{fmt}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <a
+                        id="converter-media-downloads-link"
+                        href="#downloads"
+                        className="sift-btn-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>{t('converter.mediaStandaloneCta')}</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <div
+                      id="format-media-locked-card"
+                      className="sift-inset-highlight flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <Lock className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                          <span>{t('converter.mediaUnlockTitle')}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {MEDIA_PREVIEW_FORMATS.map((fmt) => (
+                            <span
+                              key={fmt}
+                              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--text-muted)]"
+                            >
+                              .{fmt}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        id="converter-unlock-ffmpeg-link"
+                        type="button"
+                        onClick={onOpenEngines}
+                        className="sift-btn-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                      >
+                        <Cpu className="h-3.5 w-3.5" />
+                        <span>{t('converter.mediaUnlockCta')}</span>
+                      </button>
+                    </div>
+                  )
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {activeCategoryOutputs.map((fmt) => {
@@ -1352,142 +1394,168 @@ export default function ConverterSection({
   };
 
   // =========================================================================
-  // VUE DESKTOP STUDIO ULTRA-PREMIUM (1 ÉCRAN 1280×720 SANS SCROLL GLOBAL)
+  // STUDIO DE CONVERSION 2 COLONNES (UNIFIÉ DESKTOP ++ & SITE WEB)
   // =========================================================================
-  if (isDesktopShell) {
-    const showStarterPresets = !presetsLoading && presets.length === 0;
+  const showStarterPresets = !presetsLoading && presets.length === 0;
+  const activeFloatingBadges = IS_STANDALONE ? STANDALONE_FLOATING_BADGES : FLOATING_BADGES;
 
-    return (
-      <section
-        id="converter"
-        className={`relative flex h-full min-h-0 w-full flex-col overflow-hidden ${
-          isCompact ? 'p-3' : 'p-4'
-        }`}
-      >
-        <input
-          ref={fileInputRef}
-          id="converter-file-input"
-          type="file"
-          multiple
-          accept={allAcceptedInputs}
-          onChange={(e) => {
-            addFiles(e.target.files);
-            e.target.value = '';
-          }}
-          className="hidden"
-        />
+  const studioContent = (
+    <>
+      <input
+        ref={fileInputRef}
+        id="converter-file-input"
+        type="file"
+        multiple
+        accept={allAcceptedInputs}
+        onChange={(e) => {
+          addFiles(e.target.files);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
 
-        {/* Overlay Drag & Drop plein écran avec faisceau rotatif conic-gradient */}
-        <AnimatePresence>
-          {windowDragOver ? (
+      {/* Overlay Drag & Drop plein écran avec faisceau rotatif conic-gradient (Desktop) */}
+      <AnimatePresence>
+        {windowDragOver ? (
+          <motion.div
+            id="desktop-drag-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onDrop={handleDrop}
+            onDragOver={(e) => e.preventDefault()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-app)]/80 p-8 backdrop-blur-md"
+          >
             <motion.div
-              id="desktop-drag-overlay"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onDrop={handleDrop}
-              onDragOver={(e) => e.preventDefault()}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-app)]/80 p-8 backdrop-blur-md"
+              initial={{ scale: 0.93, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+              className="relative h-full max-h-[420px] w-full max-w-2xl overflow-hidden rounded-3xl p-[2px] shadow-2xl"
             >
-              <motion.div
-                initial={{ scale: 0.93, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.96, opacity: 0 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                className="relative h-full max-h-[420px] w-full max-w-2xl overflow-hidden rounded-3xl p-[2px] shadow-2xl"
-              >
-                <div className="sift-drag-beam-ring" />
-                <div className="relative flex h-full w-full flex-col items-center justify-center rounded-[22px] bg-[var(--bg-panel)]/95 p-10 text-center">
-                  <motion.div
-                    animate={{ scale: [1, 0.92, 1] }}
-                    transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
-                    className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg"
-                    style={{
-                      background: 'linear-gradient(135deg, var(--accent), var(--accent-end))',
-                    }}
-                  >
-                    <UploadCloud className="h-8 w-8" />
-                  </motion.div>
-                  <span
-                    className="mb-2 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                  >
-                    {t('converter.dropActive')}
-                  </span>
-                  <p className="text-sm text-[var(--text-secondary)]">
-                    {t('converter.dropSubtitle')}
-                  </p>
-                </div>
-              </motion.div>
+              <div className="sift-drag-beam-ring" />
+              <div className="relative flex h-full w-full flex-col items-center justify-center rounded-[22px] bg-[var(--bg-panel)]/95 p-10 text-center">
+                <motion.div
+                  animate={{ scale: [1, 0.92, 1] }}
+                  transition={{ repeat: Infinity, duration: 1.4, ease: 'easeInOut' }}
+                  className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--accent), var(--accent-end))',
+                  }}
+                >
+                  <UploadCloud className="h-8 w-8" />
+                </motion.div>
+                <span
+                  className="mb-2 inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  {t('converter.dropActive')}
+                </span>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  {t('converter.dropSubtitle')}
+                </p>
+              </div>
             </motion.div>
-          ) : null}
-        </AnimatePresence>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
 
-        {!apiOnline && (
-          <div className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-200">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-              <span>{t('converter.apiOfflineBanner', { url: getApiBaseUrl() || '/api' })}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onRetryHealth?.();
-                loadBackendData();
-              }}
-              className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-semibold hover:bg-amber-500/25"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>{t('converter.retry')}</span>
-            </button>
+      {!isDesktopShell && (
+        <div className="mb-7 max-w-2xl">
+          <p
+            className="text-xs font-semibold uppercase tracking-[0.16em]"
+            style={{ color: 'var(--accent)' }}
+          >
+            {t('converter.sectionTag')}
+          </p>
+          <h2 className="mt-2 text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)] sm:text-3xl">
+            {t('converter.title')}
+          </h2>
+          <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+            {IS_STANDALONE ? t('converter.subtitleStandalone') : t('converter.subtitle')}
+          </p>
+        </div>
+      )}
+
+      {!IS_STANDALONE && !apiOnline && (
+        <div className="mb-3 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-700 dark:text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+            <span>{t('converter.apiOfflineBanner', { url: getApiBaseUrl() || '/api' })}</span>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={() => {
+              onRetryHealth?.();
+              loadBackendData();
+            }}
+            className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-semibold hover:bg-amber-500/25"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>{t('converter.retry')}</span>
+          </button>
+        </div>
+      )}
 
-        {/* Grille 2 panneaux équilibrés (~60% gauche / ~40% droite) */}
-        <div className="grid min-h-0 flex-1 grid-cols-12 gap-3.5 overflow-hidden">
-          {/* PANNEAU GAUCHE : Zone de dépôt magnétique + File scrollable + Formats 4 colonnes */}
-          <div className="col-span-12 flex min-h-0 flex-col gap-3 overflow-hidden lg:col-span-7">
-            {/* Zone de dépôt vivante & magnétique */}
+      {/* Grille 2 panneaux équilibrés (~60% gauche / ~40% droite) */}
+      <div
+        className={
+          isDesktopShell
+            ? 'grid min-h-0 flex-1 grid-cols-12 gap-3.5 overflow-hidden'
+            : 'grid grid-cols-12 items-stretch gap-4'
+        }
+      >
+        {/* PANNEAU GAUCHE : Zone de dépôt magnétique + File scrollable + Formats 4 colonnes */}
+        <div
+          className={
+            isDesktopShell
+              ? 'col-span-12 flex min-h-0 flex-col gap-3 overflow-hidden lg:col-span-7'
+              : 'col-span-12 flex flex-col gap-3.5 lg:col-span-7'
+          }
+        >
+          {/* Zone de dépôt vivante & magnétique */}
+          <div
+            className={`relative overflow-hidden rounded-2xl transition-all ${
+              files.length > 0 ? 'shrink-0' : 'flex min-h-0 flex-1'
+            } ${isDragging ? 'p-[2px]' : 'p-0'}`}
+          >
+            {isDragging && <div className="sift-drag-beam-ring" />}
+
             <div
-              className={`relative overflow-hidden rounded-2xl transition-all ${
-                files.length > 0 ? 'shrink-0' : 'flex min-h-0 flex-1'
-              } ${isDragging ? 'p-[2px]' : 'p-0'}`}
-            >
-              {isDragging && <div className="sift-drag-beam-ring" />}
-
-              <div
-                ref={dropzoneRef}
-                id="converter-dropzone"
-                role="button"
-                tabIndex={0}
-                onMouseMove={handleDropzoneMouseMove}
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                onDragOver={(e) => {
+              ref={dropzoneRef}
+              id="converter-dropzone"
+              role="button"
+              tabIndex={0}
+              onMouseMove={handleDropzoneMouseMove}
+              onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
-                className={`sift-elevated group relative w-full cursor-pointer overflow-hidden rounded-2xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] ${
-                  isDragging
-                    ? 'border-transparent'
-                    : 'border-dashed border-[var(--border-hover)] hover:border-[var(--accent-ring)]'
-                } ${
-                  files.length > 0
-                    ? 'flex items-center justify-between gap-3 px-4 py-2.5'
-                    : 'flex flex-1 flex-col items-center justify-center px-6 py-6 text-center'
-                }`}
-                style={{
-                  backgroundColor: isDragging ? 'var(--bg-card)' : 'var(--bg-panel)',
-                }}
-              >
+                  fileInputRef.current?.click();
+                }
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`sift-elevated group relative w-full cursor-pointer overflow-hidden rounded-2xl border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] ${
+                isDragging
+                  ? 'border-transparent'
+                  : 'border-dashed border-[var(--border-hover)] hover:border-[var(--accent-ring)]'
+              } ${
+                files.length > 0
+                  ? 'flex items-center justify-between gap-3 px-4 py-2.5'
+                  : isDesktopShell
+                    ? 'flex flex-1 flex-col items-center justify-center px-6 py-6 text-center'
+                    : 'flex min-h-[340px] flex-1 flex-col items-center justify-center px-6 py-8 text-center'
+              }`}
+              style={{
+                backgroundColor: isDragging ? 'var(--bg-card)' : 'var(--bg-panel)',
+              }}
+            >
                 {/* Spotlight radial suivant la souris */}
                 <div
                   aria-hidden="true"
@@ -1555,7 +1623,7 @@ export default function ConverterSection({
                     </div>
 
                     {/* Badges de formats flottants discrets */}
-                    {FLOATING_BADGES.map((badge) => (
+                    {activeFloatingBadges.map((badge) => (
                       <motion.span
                         key={badge.label}
                         aria-hidden="true"
@@ -1622,26 +1690,40 @@ export default function ConverterSection({
               <div
                 id="converter-engine-required-banner"
                 role="status"
-                className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-[var(--accent-ring)] px-3.5 py-2.5"
+                className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-ring)] px-3.5 py-2.5"
                 style={{ backgroundColor: 'var(--accent-soft)' }}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <Cpu className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                   <p className="truncate text-xs font-medium text-[var(--text-primary)]">
-                    {t('converter.engineRequiredTitle')} —{' '}
+                    {IS_STANDALONE
+                      ? t('converter.engineStandaloneTitle')
+                      : t('converter.engineRequiredTitle')}{' '}
+                    —{' '}
                     <span className="text-[var(--text-secondary)]">
                       {analysis.lockedEngineFiles.map((f) => f.file.name).join(', ')}
                     </span>
                   </p>
                 </div>
-                <button
-                  id="converter-install-ffmpeg-btn"
-                  type="button"
-                  onClick={onOpenEngines}
-                  className="sift-btn-accent shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold"
-                >
-                  {t('converter.engineInstallCta')}
-                </button>
+                {IS_STANDALONE ? (
+                  <a
+                    id="converter-standalone-downloads-btn"
+                    href="#downloads"
+                    className="sift-btn-accent inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{t('converter.engineStandaloneCta')}</span>
+                  </a>
+                ) : (
+                  <button
+                    id="converter-install-ffmpeg-btn"
+                    type="button"
+                    onClick={onOpenEngines}
+                    className="sift-btn-accent shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {t('converter.engineInstallCta')}
+                  </button>
+                )}
               </div>
             )}
 
@@ -1693,7 +1775,11 @@ export default function ConverterSection({
 
             {/* File de fichiers scrollable en interne */}
             {files.length > 0 && (
-              <div className="sift-elevated flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+              <div
+                className={`sift-elevated flex flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
+                  isDesktopShell ? 'min-h-0 flex-1' : 'max-h-[340px]'
+                }`}
+              >
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2">
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
@@ -2364,659 +2450,6 @@ export default function ConverterSection({
           </aside>
         </div>
 
-        {modalOpen && (
-          <PresetModal
-            key={editingPreset ? editingPreset.id : 'new-preset'}
-            editingPreset={editingPreset}
-            outputFormats={allOutputFormats}
-            onClose={() => setModalOpen(false)}
-            onSubmit={handleSavePreset}
-          />
-        )}
-
-        {compareOpen && analysis.imageFiles.length > 0 && (
-          <CompareSliderModal
-            key={compareFileId || analysis.imageFiles[0].id}
-            imageFiles={analysis.imageFiles}
-            initialFileId={compareFileId}
-            initialQuality={quality}
-            targetFormat={activeTargetFormat || 'same'}
-            maxWidth={maxWidth.trim() || undefined}
-            maxHeight={maxHeight.trim() || undefined}
-            stripMetadata={stripMetadata}
-            onApplyQuality={(nextQuality) => {
-              setQuality(nextQuality);
-              setActivePresetId(null);
-            }}
-            onClose={() => setCompareOpen(false)}
-          />
-        )}
-      </section>
-    );
-  }
-
-  // =========================================================================
-  // VUE WEB CLASSIQUE / GITHUB PAGES (100 % RÉTROCOMPATIBLE)
-  // =========================================================================
-  return (
-    <section
-      id="converter"
-      className="border-b border-[var(--border-subtle)] bg-[var(--bg-app)] py-20 sm:py-24"
-    >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="max-w-2xl">
-          <p
-            className="text-xs font-semibold uppercase tracking-[0.16em]"
-            style={{ color: 'var(--accent)' }}
-          >
-            {t('converter.sectionTag')}
-          </p>
-          <h2 className="mt-2 text-2xl font-bold tracking-[-0.025em] text-[var(--text-primary)] sm:text-3xl">
-            {t('converter.title')}
-          </h2>
-          <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-            {t('converter.subtitle')}
-          </p>
-        </div>
-
-        {!apiOnline && (
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
-            <div className="flex items-center gap-2.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-              <span>{t('converter.apiOfflineBanner', { url: getApiBaseUrl() || '/api' })}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onRetryHealth?.();
-                loadBackendData();
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-semibold hover:bg-amber-500/25"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>{t('converter.retry')}</span>
-            </button>
-          </div>
-        )}
-
-        <div className="mt-8 grid items-start gap-6 lg:grid-cols-12">
-          <div className="sift-elevated space-y-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 sm:p-7 lg:col-span-8">
-            <div
-              id="converter-dropzone"
-              role="button"
-              tabIndex={0}
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-              className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-[var(--accent-ring)]"
-              style={{
-                borderColor: isDragging ? 'var(--accent)' : 'var(--border-hover)',
-                backgroundColor: isDragging ? 'var(--accent-soft)' : 'var(--bg-app)',
-              }}
-            >
-              <input
-                ref={fileInputRef}
-                id="converter-file-input"
-                type="file"
-                multiple
-                accept={allAcceptedInputs}
-                onChange={(e) => {
-                  addFiles(e.target.files);
-                  e.target.value = '';
-                }}
-                className="hidden"
-              />
-
-              <div
-                className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl transition-transform group-hover:scale-105"
-                style={{
-                  backgroundColor: isDragging ? 'var(--accent)' : 'var(--accent-soft)',
-                  color: isDragging ? '#FFFFFF' : 'var(--accent)',
-                }}
-              >
-                <UploadCloud className="h-6 w-6" />
-              </div>
-
-              <p className="text-sm font-semibold text-[var(--text-primary)] sm:text-base">
-                {isDragging ? t('converter.dropActive') : t('converter.dropTitle')}
-              </p>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">{t('converter.dropSubtitle')}</p>
-
-              <span className="sift-btn-secondary mt-4 inline-flex items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold">
-                {t('converter.browseFiles')}
-              </span>
-            </div>
-
-            {files.length > 0 && (
-              <div>
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      {t('converter.queueTitle')}
-                    </h3>
-                    <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
-                      {files.length === 1
-                        ? t('converter.fileCountOne')
-                        : t('converter.fileCountMany', { count: files.length })}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {analysis.imageFiles.length > 0 && (
-                      <button
-                        id="converter-compare-btn"
-                        type="button"
-                        onClick={() => openComparator(analysis.imageFiles[0].id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent-ring)] px-2.5 py-1 text-xs font-semibold transition-opacity hover:opacity-85"
-                        style={{
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent)',
-                        }}
-                      >
-                        <ChevronsLeftRight className="h-3.5 w-3.5" />
-                        <span>{t('converter.compareButton')}</span>
-                      </button>
-                    )}
-
-                    <button
-                      id="converter-clear-files"
-                      type="button"
-                      onClick={clearFiles}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[var(--text-muted)] transition-colors hover:bg-red-500/10 hover:text-red-500"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>{t('converter.clearAll')}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <ul className="sift-scroll max-h-64 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]">
-                  {analysis.enrichedFiles.map((item) => {
-                    const isLocked = Boolean(item.requiredEngine);
-                    const isUnsupported = !item.category && !isLocked;
-                    return (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <FilePreviewThumb item={item} onCompare={openComparator} />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-[var(--text-primary)]">
-                              {item.file.name}
-                            </p>
-                            <p className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                              {formatFileSize(item.file.size, lang)}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
-                              isUnsupported
-                                ? 'bg-red-500/15 text-red-500'
-                                : isLocked
-                                  ? ''
-                                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                            }`}
-                            style={
-                              isLocked
-                                ? {
-                                    backgroundColor: 'var(--accent-soft)',
-                                    color: 'var(--accent)',
-                                  }
-                                : undefined
-                            }
-                          >
-                            {isLocked && <Lock className="h-2.5 w-2.5" />}
-                            .{item.ext || '?'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeFile(item.id)}
-                            aria-label={t('converter.removeFile', { name: item.file.name })}
-                            className="rounded-lg p-1 text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-
-            {analysis.lockedEngineFiles.length > 0 && (
-              <div
-                id="converter-engine-required-banner"
-                role="status"
-                className="flex flex-col gap-3 rounded-xl border border-[var(--accent-ring)] p-4 sm:flex-row sm:items-center sm:justify-between"
-                style={{ backgroundColor: 'var(--accent-soft)' }}
-              >
-                <div className="flex items-start gap-3">
-                  <div
-                    className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: 'var(--bg-card)', color: 'var(--accent)' }}
-                  >
-                    <Cpu className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-[var(--text-primary)]">
-                      {IS_STANDALONE
-                        ? t('converter.engineStandaloneTitle')
-                        : t('converter.engineRequiredTitle')}
-                    </p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                      {t(
-                        IS_STANDALONE
-                          ? 'converter.engineStandaloneDesc'
-                          : 'converter.engineRequiredDesc',
-                        {
-                          list: analysis.lockedEngineFiles.map((f) => f.file.name).join(', '),
-                        },
-                      )}
-                    </p>
-                  </div>
-                </div>
-                {IS_STANDALONE ? (
-                  <a
-                    id="converter-standalone-downloads-btn"
-                    href="#downloads"
-                    className="sift-btn-accent inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>{t('converter.engineStandaloneCta')}</span>
-                  </a>
-                ) : (
-                  <button
-                    id="converter-install-ffmpeg-btn"
-                    type="button"
-                    onClick={onOpenEngines}
-                    className="sift-btn-accent inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
-                  >
-                    <Cpu className="h-3.5 w-3.5" />
-                    <span>{t('converter.engineInstallCta')}</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {convertError && (
-              <div
-                id="converter-error-alert"
-                role="alert"
-                className="flex items-start justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200"
-              >
-                <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
-                  <p className="text-xs font-medium leading-relaxed">{convertError}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setConvertError('')}
-                  className="rounded-md p-0.5 text-red-500 hover:bg-red-500/15"
-                  aria-label="Close"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {analysis.unsupportedFiles.length > 0 && (
-              <div
-                role="alert"
-                className="flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
-                <div>
-                  <p className="font-semibold">{t('converter.unsupportedTitle')}</p>
-                  <p className="mt-0.5 text-xs leading-relaxed opacity-90">
-                    {t('converter.unsupportedDesc', {
-                      list: analysis.unsupportedFiles.map((f) => f.file.name).join(', '),
-                    })}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {analysis.hasConflict && (
-              <div
-                role="alert"
-                className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                <div>
-                  <p className="font-semibold">{t('converter.mixedTitle')}</p>
-                  <p className="mt-0.5 text-xs leading-relaxed opacity-90">
-                    {t('converter.mixedDesc', {
-                      categories: analysis.categories
-                        .map((cat) => t(`converter.categories.${cat}`))
-                        .join(' + '),
-                    })}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {renderFormatSelector(false)}
-
-            <div className="space-y-4 border-t border-[var(--border-subtle)] pt-5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                {t('converter.optionsTitle')}
-              </h3>
-
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="converter-quality-slider"
-                    className="text-sm font-medium text-[var(--text-primary)]"
-                  >
-                    {t('converter.qualityLabel')}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                      {t(`converter.qualityTiers.${qualityTier}`)}
-                    </span>
-                    <span
-                      className="rounded-md px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                    >
-                      {quality}%
-                    </span>
-                  </div>
-                </div>
-                <input
-                  id="converter-quality-slider"
-                  type="range"
-                  min={10}
-                  max={100}
-                  step={5}
-                  value={quality}
-                  onChange={(e) => {
-                    setQuality(Number(e.target.value));
-                    setActivePresetId(null);
-                  }}
-                  style={sliderTrackStyle}
-                  className="sift-range mt-3 w-full"
-                />
-                <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                  <span>10%</span>
-                  <span className="hidden sm:inline">{t('converter.qualityHint')}</span>
-                  <span>100%</span>
-                </div>
-              </div>
-
-              <div className={`grid gap-3 ${showMergePdf ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
-                  <div className="flex items-start gap-2.5">
-                    <Archive
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                      style={{ color: 'var(--accent)' }}
-                    />
-                    <div>
-                      <p className="text-sm font-medium text-[var(--text-primary)]">
-                        {t('converter.asZipLabel')}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                        {autoZipNotice ? t('converter.asZipAutoNote') : t('converter.asZipHint')}
-                      </p>
-                    </div>
-                  </div>
-                  <ToggleSwitch
-                    id="converter-aszip-toggle"
-                    checked={willZip}
-                    disabled={autoZipNotice}
-                    ariaLabel={t('converter.asZipLabel')}
-                    onChange={(next) => {
-                      setAsZip(next);
-                      setActivePresetId(null);
-                    }}
-                  />
-                </div>
-
-                {showMergePdf && (
-                  <div
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[var(--accent-ring)] p-4"
-                    style={{ backgroundColor: 'var(--accent-soft)' }}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <Layers
-                        className="mt-0.5 h-4 w-4 shrink-0"
-                        style={{ color: 'var(--accent)' }}
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-[var(--text-primary)]">
-                          {t('converter.mergePdfLabel')}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          {t('converter.mergePdfHint')}
-                        </p>
-                      </div>
-                    </div>
-                    <ToggleSwitch
-                      id="converter-mergepdf-toggle"
-                      checked={effectiveMergePdf}
-                      ariaLabel={t('converter.mergePdfLabel')}
-                      onChange={setMergePdf}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]">
-                <button
-                  id="advanced-options-toggle"
-                  type="button"
-                  aria-expanded={advancedOpen}
-                  onClick={() => setAdvancedOpen((prev) => !prev)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
-                >
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="h-4 w-4 text-[var(--text-muted)]" />
-                    <span className="text-sm font-medium text-[var(--text-primary)]">
-                      {t('converter.advancedTitle')}
-                    </span>
-                    {hasCustomAdvanced && (
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        {t('converter.advancedActive')}
-                      </span>
-                    )}
-                  </div>
-                  <ChevronDown
-                    className={`h-4 w-4 text-[var(--text-muted)] transition-transform duration-150 ${
-                      advancedOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {advancedOpen && (
-                  <div className="space-y-4 border-t border-[var(--border-subtle)] px-4 py-4">
-                    <div>
-                      <p className="text-xs font-semibold text-[var(--text-primary)]">
-                        {t('converter.resizeLabel')}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                        {t('converter.resizeHint')}
-                      </p>
-                      <div className="mt-2 grid grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor="advanced-max-width"
-                            className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
-                          >
-                            {t('converter.maxWidthLabel')}
-                          </label>
-                          <input
-                            id="advanced-max-width"
-                            type="number"
-                            min={1}
-                            max={16000}
-                            value={maxWidth}
-                            onChange={(e) => setMaxWidth(e.target.value)}
-                            placeholder="1920"
-                            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="advanced-max-height"
-                            className="mb-1 block text-[11px] font-medium text-[var(--text-muted)]"
-                          >
-                            {t('converter.maxHeightLabel')}
-                          </label>
-                          <input
-                            id="advanced-max-height"
-                            type="number"
-                            min={1}
-                            max={16000}
-                            value={maxHeight}
-                            onChange={(e) => setMaxHeight(e.target.value)}
-                            placeholder="1080"
-                            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-3">
-                      <div className="flex items-start gap-2.5">
-                        <Shield
-                          className="mt-0.5 h-4 w-4 shrink-0"
-                          style={{ color: 'var(--accent)' }}
-                        />
-                        <div>
-                          <p className="text-xs font-semibold text-[var(--text-primary)]">
-                            {t('converter.stripMetadataLabel')}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                            {t('converter.stripMetadataHint')}
-                          </p>
-                        </div>
-                      </div>
-                      <ToggleSwitch
-                        id="advanced-strip-metadata"
-                        size="sm"
-                        checked={stripMetadata}
-                        ariaLabel={t('converter.stripMetadataLabel')}
-                        onChange={setStripMetadata}
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label
-                          htmlFor="advanced-rename-pattern"
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]"
-                        >
-                          <Tag className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                          <span>{t('converter.renameLabel')}</span>
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          {['{name}', '{date}', '{index}'].map((token) => (
-                            <button
-                              key={token}
-                              id={`insert-token-${token.slice(1, -1)}`}
-                              type="button"
-                              onClick={() => insertRenameToken(token)}
-                              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                            >
-                              +{token}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <input
-                        id="advanced-rename-pattern"
-                        type="text"
-                        value={renamePattern}
-                        onChange={(e) => setRenamePattern(e.target.value)}
-                        placeholder="{date}_{name}_{index}"
-                        className="mt-2 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 font-mono text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                      />
-
-                      <p
-                        id="advanced-rename-preview"
-                        className="mt-1.5 text-[11px] text-[var(--text-muted)]"
-                      >
-                        {t('converter.renamePreview')}{' '}
-                        <span className="font-mono font-semibold text-[var(--text-primary)]">
-                          {renamePreviewFilename}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="pt-1">
-              <motion.button
-                id="converter-submit-btn"
-                type="button"
-                disabled={!canConvert}
-                whileTap={canConvert ? { scale: 0.99 } : undefined}
-                onClick={handleConvert}
-                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3.5 text-sm font-semibold transition-all disabled:cursor-not-allowed ${
-                  canConvert
-                    ? 'sift-btn-accent'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
-                }`}
-              >
-                {converting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>{t('converter.convertingButton')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4" />
-                    <span>
-                      {files.length > 1
-                        ? t('converter.convertButtonCount', { count: files.length })
-                        : t('converter.convertButton')}
-                    </span>
-                  </>
-                )}
-              </motion.button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-4">
-            <PresetsPanel
-              presets={presets}
-              loading={presetsLoading}
-              activePresetId={activePresetId}
-              onApplyPreset={handleApplyPreset}
-              onCreateClick={() => {
-                setEditingPreset(null);
-                setModalOpen(true);
-              }}
-              onEditClick={(preset) => {
-                setEditingPreset(preset);
-                setModalOpen(true);
-              }}
-              onDeletePreset={handleDeletePreset}
-            />
-          </div>
-        </div>
-      </div>
-
       {modalOpen && (
         <PresetModal
           key={editingPreset ? editingPreset.id : 'new-preset'}
@@ -3044,6 +2477,28 @@ export default function ConverterSection({
           onClose={() => setCompareOpen(false)}
         />
       )}
+    </>
+  );
+
+  if (isDesktopShell) {
+    return (
+      <section
+        id="converter"
+        className={`relative flex h-full min-h-0 w-full flex-col overflow-hidden ${
+          isCompact ? 'p-3' : 'p-4'
+        }`}
+      >
+        {studioContent}
+      </section>
+    );
+  }
+
+  return (
+    <section
+      id="converter"
+      className="relative border-b border-[var(--border-subtle)] bg-[var(--bg-app)] py-16 sm:py-20"
+    >
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">{studioContent}</div>
     </section>
   );
 }
