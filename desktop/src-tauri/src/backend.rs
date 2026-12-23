@@ -143,18 +143,21 @@ fn resolve_backend_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf),
                     resource_dir.join("runtime").join(RUNTIME_NODE_FILENAME),
                 ];
 
-                let node_bin = runtime_candidates
-                    .into_iter()
-                    .find(|candidate| candidate.is_file())
-                    .unwrap_or_else(resolve_fallback_node_bin);
+                let node_bin = normalize_windows_path(
+                    runtime_candidates
+                        .into_iter()
+                        .find(|candidate| candidate.is_file())
+                        .unwrap_or_else(resolve_fallback_node_bin),
+                );
 
-                let backend_cwd = script
+                let clean_script = normalize_windows_path(script);
+                let backend_cwd = clean_script
                     .parent()
                     .and_then(|src_dir| src_dir.parent())
                     .map(PathBuf::from)
-                    .unwrap_or_else(|| resource_dir.clone());
+                    .unwrap_or_else(|| normalize_windows_path(resource_dir.clone()));
 
-                return Ok((node_bin, script, backend_cwd));
+                return Ok((node_bin, clean_script, backend_cwd));
             }
         }
     }
@@ -181,7 +184,7 @@ fn resolve_backend_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf),
 
     for script in dev_candidates {
         if script.is_file() {
-            let canonical_script = script.canonicalize().unwrap_or(script);
+            let canonical_script = normalize_windows_path(script.canonicalize().unwrap_or(script));
             let backend_cwd = canonical_script
                 .parent()
                 .and_then(|src_dir| src_dir.parent())
@@ -195,6 +198,23 @@ fn resolve_backend_paths(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf),
         "Script backend/src/server.js introuvable. Exécutez `node scripts/prepare-desktop-resources.mjs` avant de compiler Sift Desktop."
             .to_string(),
     )
+}
+
+#[cfg(target_os = "windows")]
+fn normalize_windows_path(path: PathBuf) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{unc}"));
+    }
+    if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        return PathBuf::from(stripped);
+    }
+    path
+}
+
+#[cfg(not(target_os = "windows"))]
+fn normalize_windows_path(path: PathBuf) -> PathBuf {
+    path
 }
 
 fn resolve_fallback_node_bin() -> PathBuf {

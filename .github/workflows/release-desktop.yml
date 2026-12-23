@@ -1,0 +1,139 @@
+name: Release Sift Desktop ++ (Windows x64)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop-win64:
+    name: Build Sift-Desktop-Setup.exe (Tauri v2 NSIS)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Install & test backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm test
+
+      - name: Install, lint & build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+
+      - name: Install desktop Tauri CLI dependencies
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (Test-Path "package-lock.json") {
+            npm ci
+          } else {
+            npm install
+          }
+
+      - name: Prepare embedded desktop resources & Node.js 24 runtime
+        run: node scripts/prepare-desktop-resources.mjs --with-node
+
+      - name: Verify embedded resources & absence of residual SQLite files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $requiredFiles = @(
+            "desktop\src-tauri\resources\runtime\node.exe",
+            "desktop\src-tauri\resources\backend\src\server.js",
+            "desktop\src-tauri\icons\icon.ico"
+          )
+
+          foreach ($file in $requiredFiles) {
+            if (-not (Test-Path $file -PathType Leaf)) {
+              throw "Required desktop resource missing: $file"
+            }
+            $item = Get-Item $file
+            if ($item.Length -le 0) {
+              throw "Required desktop resource is empty: $file"
+            }
+            Write-Host "OK: $file ($($item.Length) bytes)"
+          }
+
+          $residualDb = Get-ChildItem -Path "desktop\src-tauri\resources" -Recurse -File |
+            Where-Object { $_.Name -match '\.db(-wal|-shm)?$' }
+          if ($residualDb) {
+            $paths = ($residualDb | ForEach-Object { $_.FullName }) -join ", "
+            throw "Residual SQLite database file(s) found inside desktop resources: $paths"
+          }
+          Write-Host "Desktop resources verified cleanly (0 residual .db files)."
+
+      - name: Build Tauri v2 Windows NSIS installer
+        working-directory: desktop
+        run: npm run tauri build -- --bundles nsis
+
+      - name: Package Sift-Desktop-Setup.exe & SHA-256 checksum
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $nsisDir = "desktop\src-tauri\target\release\bundle\nsis"
+          $installer = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" -File | Select-Object -First 1
+          if (-not $installer) {
+            throw "Generated NSIS installer (*-setup.exe) not found in $nsisDir"
+          }
+
+          $distDir = Join-Path (Get-Location) "dist-desktop"
+          New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+
+          $targetExe = Join-Path $distDir "Sift-Desktop-Setup.exe"
+          Copy-Item -Path $installer.FullName -Destination $targetExe -Force
+
+          $hash = (Get-FileHash -Path $targetExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $line = "$hash  Sift-Desktop-Setup.exe`n"
+          $shaPath = Join-Path $distDir "Sift-Desktop-Setup.exe.sha256"
+          [System.IO.File]::WriteAllText($shaPath, $line, (New-Object System.Text.UTF8Encoding($false)))
+
+          $sizeMb = [Math]::Round((Get-Item $targetExe).Length / 1MB, 2)
+          Write-Host "Packaged installer: $targetExe ($sizeMb MB)"
+          Write-Host "SHA-256: $line"
+
+      - name: Upload desktop installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sift-Desktop-Setup-win64
+          path: |
+            dist-desktop/Sift-Desktop-Setup.exe
+            dist-desktop/Sift-Desktop-Setup.exe.sha256
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist-desktop/Sift-Desktop-Setup.exe
+            dist-desktop/Sift-Desktop-Setup.exe.sha256
