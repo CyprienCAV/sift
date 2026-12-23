@@ -49,9 +49,9 @@ export function createSystemRouter({ getRuntimeInfo, onShutdown } = {}) {
 
   router.post('/shutdown', (_req, res) => {
     const info = typeof getRuntimeInfo === 'function' ? getRuntimeInfo() : {};
-    if (info.mode !== 'portable') {
+    if (info.mode !== 'portable' && info.mode !== 'desktop') {
       return res.status(403).json({
-        error: "L'arrêt du serveur via API est réservé au mode portable USB.",
+        error: "L'arrêt du serveur via API est réservé aux modes portable USB et Desktop.",
       });
     }
 

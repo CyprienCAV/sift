@@ -127,6 +127,29 @@ export const translations = {
       logsClearedToast: 'Journal des dossiers surveillés vidé.',
       logSuccess: 'Succès',
       logError: 'Erreur',
+      windowsIntegrationTitle: 'Intégration Windows',
+      windowsIntegrationSubtitle:
+        'Ajoutez l’action « Convertir avec Sift » au clic droit dans l’Explorateur Windows (registre utilisateur HKCU, sans droits administrateur).',
+      contextMenuLabel: 'Menu contextuel « Convertir avec Sift »',
+      contextMenuHint: 'Clic droit sur n’importe quel fichier Windows → ouverture directe dans le convertisseur.',
+      contextMenuActive: 'Activé',
+      contextMenuInactive: 'Désactivé',
+      contextMenuEnabledToast: 'Menu contextuel Windows « Convertir avec Sift » activé.',
+      contextMenuDisabledToast: 'Menu contextuel Windows désactivé.',
+      contextMenuUnsupported:
+        'Le menu contextuel Explorateur est disponible uniquement sous Windows.',
+      browseFolder: 'Parcourir…',
+    },
+    desktop: {
+      badge: 'Desktop ++',
+      minimizeToTray: 'Réduire dans la zone de notification (laisse les Watch Folders actifs)',
+      quitApp: 'Quitter Sift',
+      confirmTitle: 'Quitter Sift Desktop ++ ?',
+      confirmMessage:
+        'Le moteur local et la surveillance des Watch Folders seront arrêtés proprement avant la fermeture complète de l’application.',
+      confirmAction: 'Quitter complètement',
+      cliFilesLoaded: '{count} fichier(s) ouvert(s) depuis l’Explorateur dans le convertisseur.',
+      cliFileError: 'Impossible de charger un fichier transmis depuis l’Explorateur.',
     },
     engines: {
       modalTitle: 'Moteurs modulaires',
@@ -599,6 +622,28 @@ export const translations = {
       logsClearedToast: 'Watch folder activity log cleared.',
       logSuccess: 'Success',
       logError: 'Error',
+      windowsIntegrationTitle: 'Windows Integration',
+      windowsIntegrationSubtitle:
+        'Add the "Convert with Sift" right-click action in Windows Explorer (HKCU user registry, no admin rights required).',
+      contextMenuLabel: '"Convert with Sift" context menu',
+      contextMenuHint: 'Right-click any file in Windows Explorer to send it straight into Sift.',
+      contextMenuActive: 'Enabled',
+      contextMenuInactive: 'Disabled',
+      contextMenuEnabledToast: 'Windows Explorer "Convert with Sift" menu enabled.',
+      contextMenuDisabledToast: 'Windows Explorer context menu disabled.',
+      contextMenuUnsupported: 'Explorer context menu integration is only available on Windows.',
+      browseFolder: 'Browse…',
+    },
+    desktop: {
+      badge: 'Desktop ++',
+      minimizeToTray: 'Minimize to system tray (keeps Watch Folders running)',
+      quitApp: 'Quit Sift',
+      confirmTitle: 'Quit Sift Desktop ++?',
+      confirmMessage:
+        'The local conversion engine and active Watch Folders will shut down cleanly before exiting.',
+      confirmAction: 'Quit completely',
+      cliFilesLoaded: 'Loaded {count} file(s) from Explorer into the converter.',
+      cliFileError: 'Unable to load a file passed from Explorer.',
     },
     engines: {
       modalTitle: 'Modular Engines',

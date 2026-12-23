@@ -1,0 +1,17 @@
+{
+  "name": "sift-desktop",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Sift Desktop ++ — Native Tauri v2 application shell",
+  "scripts": {
+    "prepare:resources": "node ../scripts/prepare-desktop-resources.mjs",
+    "prepare:resources:node": "node ../scripts/prepare-desktop-resources.mjs --with-node",
+    "prepare:icons": "node ../scripts/prepare-desktop-resources.mjs --icons-only",
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

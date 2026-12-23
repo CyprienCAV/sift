@@ -23,6 +23,16 @@ import { createSystemRouter } from './routes/system.routes.js';
 import watchFoldersRoutes from './routes/watchFolders.routes.js';
 import workflowsRoutes from './routes/workflows.routes.js';
 
+export function isAllowedDesktopOrigin(origin) {
+  if (!origin) return true;
+  return (
+    origin === 'http://tauri.localhost' ||
+    origin === 'https://tauri.localhost' ||
+    origin === 'tauri://localhost' ||
+    /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)
+  );
+}
+
 export function createApp(options = {}) {
   const app = express();
 
@@ -42,9 +52,14 @@ export function createApp(options = {}) {
       enginesDir: options.enginesDir || getEnginesDir(),
     }));
 
+  const corsOriginOption =
+    runtimeMode === 'desktop'
+      ? (origin, callback) => callback(null, isAllowedDesktopOrigin(origin))
+      : true;
+
   app.use(
     cors({
-      origin: true,
+      origin: corsOriginOption,
       exposedHeaders: ['Content-Disposition'],
     }),
   );

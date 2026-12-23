@@ -8,4 +8,7 @@ backend/tmp/
 dist-portable/
 engines/
 portable.flag
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/resources/
 .DS_Store
