@@ -14,6 +14,14 @@
   <a href="https://github.com/CyprienCAV/sift/actions/workflows/release-desktop.yml">
     <img src="https://github.com/CyprienCAV/sift/actions/workflows/release-desktop.yml/badge.svg" alt="Release Sift Desktop ++ (Windows x64)" />
   </a>
+  <a href="https://github.com/CyprienCAV/sift/actions/workflows/deploy-pages.yml">
+    <img src="https://github.com/CyprienCAV/sift/actions/workflows/deploy-pages.yml/badge.svg" alt="Deploy Sift Web (GitHub Pages)" />
+  </a>
+</p>
+
+<p align="center">
+  <strong>Tester Sift en ligne (100 % navigateur) :</strong>
+  <a href="https://cypriencav.github.io/sift/">https://cypriencav.github.io/sift/</a>
 </p>
 
 <p align="center">
@@ -204,6 +212,7 @@ Ouvrez ensuite votre navigateur sur **`http://localhost:5173`**.
 sift/
 ├── .github/workflows/
 │   ├── ci.yml                     # CI GitHub Actions (tests backend, lint/build frontend, Docker)
+│   ├── deploy-pages.yml           # Déploiement continu GitHub Pages (mode autonome 100 % navigateur)
 │   ├── release-portable.yml       # Build Windows, smoke-test, SHA-256 & GitHub Release Sift-Portable-win64.zip
 │   └── release-desktop.yml        # Build Tauri v2 Windows NSIS, SHA-256 & GitHub Release Sift-Desktop-Setup.exe
 ├── assets/                        # Logo officiel (logo.png) et captures d'écran de l'application
@@ -240,6 +249,7 @@ sift/
 │   │   ├── components/            # Navbar, Hero, Converter, CompareSliderModal, EnginesModal, AutomationSection, Presets, History, Downloads, Contacts, Footer
 │   │   ├── context/               # Gestion du thème Clair/Sombre et de la langue FR/EN
 │   │   ├── i18n/                  # Dictionnaire de traduction complet FR/EN
+│   │   ├── standalone/            # Moteur 100 % navigateur (Canvas/BMP/ICO, pdf-lib, marked, js-yaml, jszip, localStorage)
 │   │   └── utils/                 # Bridge IPC Tauri v2 avec fallback navigateur sûr (desktopBridge.js)
 │   ├── Dockerfile                 # Build multi-stage (node:24-slim -> nginx:alpine)
 │   ├── nginx.conf                 # Serveur statique SPA + reverse proxy /api/ vers backend:3001
