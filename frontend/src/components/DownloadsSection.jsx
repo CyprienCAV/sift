@@ -43,8 +43,9 @@ export default function DownloadsSection() {
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
           {editions.map((edition) => {
             const Icon = EDITION_ICONS[edition.id] || Globe;
-            const isHighlighted = edition.id === 'portable';
-            const isAvailableAction = edition.id === 'web' || edition.id === 'portable';
+            const isHighlighted = edition.id === 'desktop';
+            const isAvailableAction =
+              edition.badgeTone === 'active' || edition.badgeTone === 'available';
 
             return (
               <article
@@ -52,8 +53,8 @@ export default function DownloadsSection() {
                 id={`edition-card-${edition.id}`}
                 className={`flex flex-col justify-between rounded-2xl border p-6 transition-all duration-200 hover:-translate-y-0.5 ${
                   isHighlighted
-                    ? 'border-[#2563EB]/35 bg-white shadow-[0_12px_36px_rgba(37,99,235,0.1)] dark:border-blue-500/40 dark:bg-slate-900/95 dark:shadow-[0_12px_36px_rgba(0,0,0,0.4)]'
-                    : edition.id === 'web'
+                    ? 'border-[#2563EB]/40 bg-white shadow-[0_12px_36px_rgba(37,99,235,0.12)] dark:border-blue-500/45 dark:bg-slate-900/95 dark:shadow-[0_12px_36px_rgba(0,0,0,0.45)]'
+                    : isAvailableAction
                       ? 'border-slate-200/95 bg-white shadow-[0_6px_22px_rgba(15,23,42,0.04)] hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/80 dark:hover:border-slate-700'
                       : 'border-slate-200/90 bg-slate-50/50 hover:border-slate-300 hover:bg-white hover:shadow-[0_10px_28px_rgba(15,23,42,0.06)] dark:border-slate-800 dark:bg-slate-900/55 dark:hover:border-slate-700 dark:hover:bg-slate-900'
                 }`}
@@ -110,7 +111,7 @@ export default function DownloadsSection() {
                     className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
                       isHighlighted
                         ? 'bg-[#2563EB] text-white shadow-xs hover:bg-[#1D4ED8]'
-                        : edition.id === 'web'
+                        : isAvailableAction
                           ? 'bg-[#0F172A] text-white shadow-xs hover:bg-slate-800 dark:bg-slate-100 dark:text-[#0F172A] dark:hover:bg-white'
                           : 'border border-slate-200 bg-white text-[#0F172A] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800'
                     }`}
