@@ -1,14 +1,17 @@
+import { motion } from 'motion/react';
 import { useId } from 'react';
 
 /**
  * Monogramme géométrique Sift 100 % transparent (sans fond blanc, sans texte).
- * S'adapte automatiquement à la variable d'accent CSS (--accent / --accent-end)
- * lorsque accentDriven=true.
+ * Supporte une brillance douce au survol (interactive) et une pulsation légère
+ * pendant une conversion active (converting).
  */
 export default function SiftLogo({
   size = 28,
   className = '',
   accentDriven = true,
+  interactive = false,
+  converting = false,
   label = 'Sift',
 }) {
   const uid = useId().replace(/:/g, '');
@@ -21,7 +24,7 @@ export default function SiftLogo({
   const accentEnd = accentDriven ? 'var(--accent-end, #22d3ee)' : '#22d3ee';
 
   return (
-    <svg
+    <motion.svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 512 512"
       width={size}
@@ -29,6 +32,28 @@ export default function SiftLogo({
       fill="none"
       role="img"
       aria-label={label}
+      whileHover={
+        interactive
+          ? { scale: 1.08, filter: 'drop-shadow(0 0 8px var(--accent-ring))' }
+          : undefined
+      }
+      animate={
+        converting
+          ? {
+              scale: [1, 1.07, 1],
+              filter: [
+                'drop-shadow(0 0 2px var(--accent-soft))',
+                'drop-shadow(0 0 10px var(--accent-ring))',
+                'drop-shadow(0 0 2px var(--accent-soft))',
+              ],
+            }
+          : { scale: 1, filter: 'drop-shadow(0 0 0px transparent)' }
+      }
+      transition={
+        converting
+          ? { repeat: Infinity, duration: 1.5, ease: 'easeInOut' }
+          : { type: 'spring', stiffness: 420, damping: 24 }
+      }
       className={`shrink-0 select-none ${className}`.trim()}
     >
       <defs>
@@ -90,6 +115,6 @@ export default function SiftLogo({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-    </svg>
+    </motion.svg>
   );
 }

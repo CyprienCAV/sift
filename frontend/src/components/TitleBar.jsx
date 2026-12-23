@@ -8,9 +8,14 @@ import SiftLogo from './SiftLogo.jsx';
 
 /**
  * Barre de titre Windows sur mesure (Tauri v2 frameless, hauteur 38px).
- * Remplace la barre native pour une intégration façon Linear / Raycast / Discord.
+ * Reflet supérieur anodisé, monogramme animé, déclencheur unique Ctrl K et contrôles fenêtre.
  */
-export default function TitleBar({ activeViewLabel, onOpenCommandPalette, onNotify }) {
+export default function TitleBar({
+  activeViewLabel,
+  converting = false,
+  onOpenCommandPalette,
+  onNotify,
+}) {
   const { t } = useLanguage();
   const { preferences } = usePreferences();
   const [maximized, setMaximized] = useState(false);
@@ -117,14 +122,14 @@ export default function TitleBar({ activeViewLabel, onOpenCommandPalette, onNoti
         if (event.target.closest('button')) return;
         handleToggleMaximize();
       }}
-      className="flex h-[38px] shrink-0 select-none items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] pl-3 pr-1"
+      className="sift-inset-highlight relative z-20 flex h-[38px] shrink-0 select-none items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] pl-3 pr-1"
     >
       {/* Gauche : monogramme transparent + Sift + badge + vue active */}
       <div
         data-tauri-drag-region
         className="flex min-w-0 items-center gap-2 text-xs text-[var(--text-primary)]"
       >
-        <SiftLogo size={18} />
+        <SiftLogo size={18} interactive converting={converting} />
         <span data-tauri-drag-region className="text-[13px] font-semibold tracking-tight">
           Sift
         </span>
@@ -148,19 +153,19 @@ export default function TitleBar({ activeViewLabel, onOpenCommandPalette, onNoti
         ) : null}
       </div>
 
-      {/* Centre : déclencheur discret de la palette de commandes Ctrl+K */}
+      {/* Centre : déclencheur unique de la palette de commandes Ctrl+K */}
       <div data-tauri-drag-region className="mx-3 flex flex-1 justify-center">
         <button
           id="titlebar-command-trigger"
           type="button"
           onClick={onOpenCommandPalette}
-          className="group flex h-[26px] w-full max-w-[270px] items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 text-[11px] text-[var(--text-muted)] transition-colors hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
+          className="sift-inset-highlight group flex h-[26px] w-full max-w-[280px] items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 text-[11px] text-[var(--text-secondary)] transition-all hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
         >
           <span className="flex min-w-0 items-center gap-1.5 truncate">
-            <Search className="h-3 w-3 shrink-0 opacity-70" />
+            <Search className="h-3 w-3 shrink-0 opacity-75 transition-colors group-hover:opacity-100" />
             <span className="truncate">{t('titlebar.searchPlaceholder')}</span>
           </span>
-          <kbd className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.2 font-mono text-[10px] font-medium text-[var(--text-muted)]">
+          <kbd className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.2 font-mono text-[10px] font-medium text-[var(--text-secondary)]">
             Ctrl K
           </kbd>
         </button>
@@ -173,7 +178,7 @@ export default function TitleBar({ activeViewLabel, onOpenCommandPalette, onNoti
           onClick={handleHideToTray}
           title={t('titlebar.hideToTray')}
           aria-label={t('titlebar.hideToTray')}
-          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
+          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.08]"
         >
           <PanelBottomClose className="h-3.5 w-3.5" />
         </button>
@@ -182,7 +187,7 @@ export default function TitleBar({ activeViewLabel, onOpenCommandPalette, onNoti
           onClick={handleMinimize}
           title={t('titlebar.minimize')}
           aria-label={t('titlebar.minimize')}
-          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
+          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.08]"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
@@ -191,7 +196,7 @@ export default function TitleBar({ activeViewLabel, onOpenCommandPalette, onNoti
           onClick={handleToggleMaximize}
           title={maximized ? t('titlebar.restore') : t('titlebar.maximize')}
           aria-label={maximized ? t('titlebar.restore') : t('titlebar.maximize')}
-          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
+          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/[0.08]"
         >
           {maximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
         </button>
@@ -204,7 +209,7 @@ export default function TitleBar({ activeViewLabel, onOpenCommandPalette, onNoti
               : t('titlebar.closeTray')
           }
           aria-label={t('titlebar.close')}
-          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-red-500 hover:text-white"
+          className="inline-flex h-7 w-8 items-center justify-center rounded-md text-[var(--text-secondary)] transition-colors hover:bg-red-500 hover:text-white"
         >
           <X className="h-3.5 w-3.5" />
         </button>
