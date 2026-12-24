@@ -13,6 +13,8 @@ import {
   FileImage,
   FileText,
   Film,
+  FolderOpen,
+  FolderSearch,
   Layers,
   Loader2,
   Lock,
@@ -36,9 +38,14 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
 import {
   getPendingCliFiles,
+  hasTauriRuntime,
   isTauriDesktop,
+  notifyNative,
   onOpenFiles,
+  openFolder,
   readCliFile,
+  revealInExplorer,
+  saveConvertedFile,
 } from '../utils/desktopBridge.js';
 import CompareSliderModal from './CompareSliderModal.jsx';
 import PresetModal from './PresetModal.jsx';
@@ -1488,7 +1495,30 @@ export default function ConverterSection({
       setConvertProgress(100);
       const downloadUrl = URL.createObjectURL(blob);
       lastResultUrlRef.current = downloadUrl;
-      triggerDownloadUrl(downloadUrl, filename);
+
+      let finalFilename = filename;
+      let savedPath = '';
+      let savedDir = '';
+
+      if (isDesktopShell && hasTauriRuntime() && preferences.defaultOutputDir) {
+        try {
+          const saved = await saveConvertedFile(preferences.defaultOutputDir, filename, blob);
+          if (saved?.savedPath) {
+            finalFilename = saved.savedName || filename;
+            savedPath = saved.savedPath;
+            savedDir = saved.dirPath || preferences.defaultOutputDir;
+            if (preferences.postConvertAction === 'open_folder') {
+              openFolder(savedDir).catch(() => {});
+            }
+          } else {
+            triggerDownloadUrl(downloadUrl, filename);
+          }
+        } catch {
+          triggerDownloadUrl(downloadUrl, filename);
+        }
+      } else {
+        triggerDownloadUrl(downloadUrl, filename);
+      }
 
       const savedBytes = Math.max(0, inputBytesSnapshot - blob.size);
       const savedPercent =
@@ -1497,20 +1527,41 @@ export default function ConverterSection({
           : 0;
 
       setLastResult({
-        filename,
+        filename: finalFilename,
         size: blob.size,
         originalSize: inputBytesSnapshot,
         savedBytes,
         savedPercent,
         count: countSnapshot,
         downloadUrl,
+        savedPath,
+        savedDir,
       });
 
       onConversionSuccess?.();
       onNotify?.({
         type: 'success',
-        message: t('converter.successDownload', { filename }),
+        message: savedPath
+          ? t('converter.successSavedToFolder', { filename: finalFilename })
+          : t('converter.successDownload', { filename: finalFilename }),
       });
+
+      if (isDesktopShell && hasTauriRuntime() && preferences.nativeNotifications) {
+        notifyNative({
+          title: t('converter.nativeNotifyTitle'),
+          body:
+            savedBytes > 0
+              ? t('converter.nativeNotifyBodySaved', {
+                  filename: finalFilename,
+                  saved: formatFileSize(savedBytes, lang),
+                })
+              : t('converter.nativeNotifyBodyDone', {
+                  filename: finalFilename,
+                  size: formatFileSize(blob.size, lang),
+                }),
+          onlyWhenBackground: !preferences.notifyAlways,
+        }).catch(() => {});
+      }
     } catch (err) {
       if (err?.code === 'ENGINE_REQUIRED' && err?.engine === 'ffmpeg') {
         onOpenEngines?.();
@@ -1536,6 +1587,11 @@ export default function ConverterSection({
     maxHeight,
     stripMetadata,
     renamePattern,
+    isDesktopShell,
+    preferences.defaultOutputDir,
+    preferences.postConvertAction,
+    preferences.nativeNotifications,
+    preferences.notifyAlways,
     onConversionSuccess,
     onNotify,
     onOpenEngines,
@@ -3023,6 +3079,41 @@ export default function ConverterSection({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      {lastResult.savedPath && (
+                        <button
+                          id="converter-reveal-explorer-btn"
+                          type="button"
+                          onClick={() =>
+                            revealInExplorer(lastResult.savedPath).catch((err) =>
+                              onNotify?.({ type: 'error', message: err?.message || String(err) }),
+                            )
+                          }
+                          title={t('converter.revealInExplorerBtn')}
+                          aria-label={t('converter.revealInExplorerBtn')}
+                          className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[10px] font-semibold transition-colors hover:bg-emerald-500/25"
+                        >
+                          <FolderSearch className="h-3 w-3" />
+                          <span className="hidden sm:inline">
+                            {t('converter.revealInExplorerBtn')}
+                          </span>
+                        </button>
+                      )}
+                      {lastResult.savedDir && (
+                        <button
+                          id="converter-open-folder-btn"
+                          type="button"
+                          onClick={() =>
+                            openFolder(lastResult.savedDir).catch((err) =>
+                              onNotify?.({ type: 'error', message: err?.message || String(err) }),
+                            )
+                          }
+                          title={t('converter.openOutputFolderBtn')}
+                          aria-label={t('converter.openOutputFolderBtn')}
+                          className="rounded-md bg-emerald-500/15 p-1 transition-colors hover:bg-emerald-500/25"
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {analysis.imageFiles.length > 0 && (
                         <button
                           type="button"

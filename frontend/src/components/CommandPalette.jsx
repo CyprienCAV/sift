@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   Cpu,
   FolderOpen,
+  FolderOutput,
   Gauge,
   History,
   Layers,
@@ -10,6 +11,8 @@ import {
   MousePointerClick,
   Palette,
   Play,
+  Power,
+  RefreshCw,
   Search,
   Settings,
   Sun,
@@ -23,8 +26,12 @@ import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
 import { ACCENT_LIST } from '../context/preferencesConfig.js';
 import {
+  getAutostartStatus,
   getContextMenuStatus,
+  hasTauriRuntime,
   isTauriDesktop,
+  openFolder,
+  setAutostartEnabled,
   setContextMenuEnabled,
 } from '../utils/desktopBridge.js';
 
@@ -35,7 +42,10 @@ export default function CommandPalette({
   isOpen,
   onClose,
   isDesktopShell,
+  runtimeMode = 'standard',
   onSelectView,
+  onOpenSettingsTab,
+  onCheckUpdates,
   onOpenEngines,
   workflows = [],
   onRunWorkflow,
@@ -229,7 +239,7 @@ export default function CommandPalette({
       });
     }
 
-    // 4. Outils & Moteurs
+    // 4. Outils, Dossier de sortie & Intégration Windows
     if (!IS_STANDALONE) {
       items.push({
         id: 'tool-open-engines',
@@ -239,6 +249,70 @@ export default function CommandPalette({
         icon: Cpu,
         run: () => onOpenEngines?.(),
       });
+    }
+
+    if (isDesktopShell && runtimeMode === 'desktop') {
+      items.push(
+        {
+          id: 'tool-open-output-folder',
+          group: t('palette.groups.tools'),
+          label: t('palette.openOutputFolder'),
+          keywords: 'dossier sortie output folder explorer destination ouvrir',
+          icon: FolderOutput,
+          run: async () => {
+            if (!preferences.defaultOutputDir) {
+              onOpenSettingsTab?.('general');
+              onNotify?.({ type: 'info', message: t('palette.outputFolderUnsetToast') });
+              return;
+            }
+            if (!hasTauriRuntime()) {
+              onNotify?.({ type: 'info', message: t('settings.outputFolderBrowseUnsupported') });
+              return;
+            }
+            try {
+              await openFolder(preferences.defaultOutputDir);
+            } catch (err) {
+              onNotify?.({ type: 'error', message: err?.message || String(err) });
+            }
+          },
+        },
+        {
+          id: 'tool-toggle-autostart',
+          group: t('palette.groups.tools'),
+          label: t('palette.toggleAutostart'),
+          keywords: 'autostart demarrage windows startup boot login',
+          icon: Power,
+          run: async () => {
+            try {
+              const current = await getAutostartStatus();
+              if (!current.supported) {
+                onNotify?.({ type: 'info', message: t('settings.autostartUnsupported') });
+                return;
+              }
+              const next = await setAutostartEnabled(!current.enabled, current.startMinimized);
+              onNotify?.({
+                type: 'success',
+                message: next.enabled
+                  ? t('settings.autostartEnabledToast')
+                  : t('settings.autostartDisabledToast'),
+              });
+            } catch (err) {
+              onNotify?.({ type: 'error', message: err?.message || String(err) });
+            }
+          },
+        },
+        {
+          id: 'tool-check-updates',
+          group: t('palette.groups.tools'),
+          label: t('palette.checkUpdates'),
+          keywords: 'mise a jour update version github release',
+          icon: RefreshCw,
+          run: () => {
+            onOpenSettingsTab?.('about');
+            onCheckUpdates?.();
+          },
+        },
+      );
     }
 
     if (isTauriDesktop()) {
@@ -285,15 +359,17 @@ export default function CommandPalette({
     return items;
   }, [
     isDesktopShell,
+    runtimeMode,
     isDark,
-    preferences.accent,
-    preferences.density,
+    preferences,
     workflows,
     t,
     toggleTheme,
     setAccent,
     setDensity,
     onSelectView,
+    onOpenSettingsTab,
+    onCheckUpdates,
     onOpenEngines,
     onRunWorkflow,
     onPerfChanged,
