@@ -1,6 +1,6 @@
 [package]
 name = "sift-desktop"
-version = "3.0.0"
+version = "3.1.0"
 description = "Sift Desktop ++ — Convertisseur multi-formats local et automatisé"
 authors = ["CyprienCAV"]
 license = "MIT"

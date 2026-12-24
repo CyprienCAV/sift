@@ -33,32 +33,32 @@
 
 ## 1. Identité & Présentation du projet
 
-**Sift (v3.0 — Web, Portable Clé USB & Desktop ++ Windows)** est une application moderne permettant de convertir, optimiser et automatiser le traitement d'un ou plusieurs fichiers simultanément (images, documents texte/bureautique, PDF, données structurées et médias Audio/Vidéo) avec un **filtrage intelligent des extensions** : seuls les formats de sortie compatibles avec les fichiers déposés sont proposés.
+**Sift (v3.1.0 — Web, Portable Clé USB & Desktop ++ Windows)** est une application moderne permettant de convertir, optimiser et automatiser le traitement d'un ou plusieurs fichiers simultanément (images, documents texte/bureautique, PDF, données structurées et médias Audio/Vidéo) avec un **filtrage intelligent des extensions** : seuls les formats de sortie compatibles avec les fichiers déposés sont proposés.
 
-### Fonctionnalités principales (v3.0)
+### Fonctionnalités principales (v3.1.0)
 
 - **Convertisseur multi-fichiers & formats enrichis** :
   - **Images** : `PNG`, `JPG`, `JPEG`, `BMP`, `TIFF` entre eux, export **`WebP`** et génération d'icônes Windows/favicon **`.ICO`** en JavaScript pur, export **`PDF`** et mode **« Compresser sans convertir »** (`targetFormat: "same"`).
   - **Documents & PDF** : `TXT`, `MD`, `HTML`, `DOCX` → `TXT`, `HTML`, `PDF`, ainsi que la **prise en charge du `.PDF` en entrée** (compression/optimisation légère `useObjectStreams` et **fusion multi-PDF ou images + PDF** en un seul fichier).
   - **Données structurées** : conversion bidirectionnelle **`JSON` ↔ `CSV` ↔ `YAML` ↔ `XML` ↔ Excel `.XLSX`**.
   - **Audio & Vidéo modulaires (FFmpeg)** : conversion **Audio** (`MP3`, `WAV`, `OGG`, `FLAC`, `M4A`) et **Vidéo** (`MP4`, `WEBM`, `MOV`, `MKV`, `AVI` → `MP4`, `WEBM`, `MOV`, **`GIF` animé avec palette adaptative**, ou extraction audio `MP3`/`WAV`/`OGG`), plus compression `"same"` (débit audio / CRF vidéo), redimensionnement pair proportionnel et purge des métadonnées.
-- **Édition Sift Desktop ++ — Application Native Windows (Tauri v2)** : installeur utilisateur `Sift-Desktop-Setup.exe` (sans droits administrateur), backend Node.js 24 embarqué sans fenêtre console, **System Tray** en arrière-plan, **clic-droit Explorateur « Convertir avec Sift »** (registre utilisateur `HKCU`), sélecteur de dossiers natif, **Pipelines chaînés**, **Dossiers surveillés** et **profils Éco / Normal / Turbo**.
-- **Édition Sift Portable — Clé USB (Windows x64)** : package autonome `Sift-Portable-win64.zip` embarquant son propre `runtime/node.exe`, serveur tout-en-un, port dynamique (`3001–3020`), déport temporaire dans `%TEMP%\sift-work`, base SQLite sur la clé (`data\app.db`) et **éjection sécurisée en 1 clic** (`Quitter (USB)`).
+- **Édition Sift Desktop ++ — Application Native Windows (Tauri v2)** : installeur utilisateur `Sift-Desktop-Setup.exe` (sans droits administrateur), backend Node.js 24 embarqué sans fenêtre console, **System Tray** en arrière-plan, **clic-droit Explorateur « Convertir avec Sift »** (registre utilisateur `HKCU`), sélecteur de dossiers natif, mémorisation fenêtre, Mica Windows 11 optionnel, notifications natives, **Pipelines chaînés**, **Dossiers surveillés** et **profils Éco / Normal / Turbo**.
+- **Édition Sift Portable — Clé USB (Windows x64)** : package autonome `Sift-Portable-win64.zip` avec interface dédiée **PortableShell** (accent Ambre), onglet de stockage USB (espace libre / sauvegarde), runtime `runtime/node.exe` embarqué, port dynamique (`3001–3020`), déport temporaire dans `%TEMP%\sift-work`, base SQLite sur la clé (`data\app.db`) et **éjection sécurisée en 1 clic**.
 - **Gestionnaire de moteurs modulaires (`/engines`)** : téléchargement et installation de **FFmpeg en 1 clic** avec suivi de progression en direct, détection automatique du binaire portable ou système (`PATH`), déblocage instantané des formats sans redémarrage, et désinstallation en 1 clic.
 - **Miniatures & Comparateur visuel Avant / Après** : aperçu immédiat des images déposées et split-view interactif en temps réel (`POST /api/preview-compress`) affichant le poids avant/après, le gain exact en Ko/Mo et en `%`, ainsi que les dimensions finales.
 - **Options avancées & sécurité** : redimensionnement proportionnel (`maxWidth` / `maxHeight`), **purge automatique des métadonnées EXIF / GPS / Tags** (`stripMetadata`), **renommage par lot** (`{name}`, `{date}`, `{index}`) avec aperçu en direct, et **vérification par Magic Bytes** (images, Office, PDF, Audio & Vidéo — rejet `400` des fichiers mal renommés ou corrompus).
 - **Historique, Presets & Fiches Contact SQLite (CRUD complet)** : enregistrement automatique de chaque conversion avec 3 cartes KPI (*Total conversions*, *Fichiers traités*, *Espace total économisé*), profils sauvegardés (y compris `"same"`), et suivi des demandes d'extensions (`nouveau`, `en_cours`, `traite`).
-- **Interface moderne & DevOps complet** : Mode Clair / Sombre sans flash, traduction instantanée **FR / EN**, suite de tests d'intégration natifs (`node:test`), **Docker Compose** (reverse proxy Nginx), **CI GitHub Actions** et **pipelines automatisés de Release Windows (Portable + Desktop ++)**.
+- **Interface moderne & DevOps complet** : Mode Clair / Sombre sans flash, traduction instantanée **FR / EN** (avec support `?lang=fr` / `?lang=en` et page pont `/sift/en/`), suite de tests d'intégration natifs (`node:test`), **Docker Compose** (reverse proxy Nginx), **CI GitHub Actions** et **pipelines automatisés de Release Windows (Portable + Desktop ++)**.
 
-### Aperçus de l'application
+### Aperçus de l'application (v3.1.0)
 
-| Convertisseur & Presets | Fiches Contact & Suivi |
-| :---: | :---: |
-| ![Convertisseur Sift](assets/screen-tool.png) | ![Fiches Contact Sift](assets/screen-contact.png) |
+| Sift Desktop ++ (Windows) | Sift Portable (Clé USB) | Sift Web (GitHub Pages) |
+| :---: | :---: | :---: |
+| ![Sift Desktop ++](assets/screen-desktop.png) | ![Sift Portable USB](assets/screen-portable.png) | ![Sift Web](assets/screen-web.png) |
 
 ---
 
-## 2. Sift Portable — Clé USB (v2.0)
+## 2. Sift Portable — Clé USB (v3.1.0)
 
 Emportez Sift sur n'importe quelle clé USB Windows (64 bits), **sans aucune installation ni droits administrateur** : le runtime `Node.js 24` (`runtime\node.exe`) et l'interface web sont intégrés dans un seul dossier autonome.
 
@@ -92,7 +92,7 @@ node scripts/build-portable.mjs
 
 ---
 
-## 3. Sift Desktop ++ — Application Windows (v3.0)
+## 3. Sift Desktop ++ — Application Windows (v3.1.0)
 
 **Sift Desktop ++** encapsule l'interface React et le moteur Node.js 24 dans une application native **Tauri v2** légère, rapide et intégrée à Windows (64 bits).
 
@@ -101,6 +101,8 @@ node scripts/build-portable.mjs
 1. Téléchargez le dernier installeur **[`Sift-Desktop-Setup.exe`](https://github.com/CyprienCAV/sift/releases/latest/download/Sift-Desktop-Setup.exe)** depuis [GitHub Releases](https://github.com/CyprienCAV/sift/releases) *(empreinte `Sift-Desktop-Setup.exe.sha256` fournie sur chaque release)*.
 2. Lancez l'installeur NSIS : l'installation s'effectue dans l'espace utilisateur courant (`currentUser`, aucune élévation UAC requise) et embarque son propre moteur Node.js 24 silencieux (`CREATE_NO_WINDOW`).
 3. Vos données persistantes (base SQLite `app.db` et moteurs `/engines`) sont stockées proprement dans `%APPDATA%\Sift`.
+
+> **Note SmartScreen & intégrité `.sha256` :** Les builds Windows (`Sift-Desktop-Setup.exe` et `Sift-Portable-win64.zip`) sont compilés publiquement via GitHub Actions sans certificat commercial payant. Au premier lancement, Windows SmartScreen peut afficher un avertissement standard (*« Informations complémentaires » → « Exécuter quand même »*). Vous pouvez vérifier l'intégrité du fichier avec `certutil -hashfile <fichier> SHA256` en comparant au fichier `.sha256` associé à la release.
 
 ### System Tray & fonctionnement en arrière-plan
 
@@ -133,7 +135,7 @@ npm install
 npm run build
 ```
 
-L'installeur est généré dans `desktop/src-tauri/target/release/bundle/nsis/Sift_3.0.0_x64-setup.exe`.
+L'installeur est généré dans `desktop/src-tauri/target/release/bundle/nsis/Sift_3.1.0_x64-setup.exe`.
 
 ---
 
@@ -216,7 +218,7 @@ sift/
 │   ├── release-portable.yml       # Build Windows, smoke-test, SHA-256 & GitHub Release Sift-Portable-win64.zip
 │   └── release-desktop.yml        # Build Tauri v2 Windows NSIS, SHA-256 & GitHub Release Sift-Desktop-Setup.exe
 ├── assets/                        # Logo officiel (logo.png) et captures d'écran de l'application
-├── backend/                       # API REST Express, moteur de conversion v3.0 et base SQLite
+├── backend/                       # API REST Express, moteur de conversion v3.1.0 et base SQLite
 │   ├── data/                      # Base de données locale app.db (créée au lancement, ignorée par Git)
 │   ├── src/
 │   │   ├── config/                # Configuration standard/portable/desktop (env.js) et formats dynamiques (formats.js)
@@ -295,16 +297,18 @@ Le frontend React communique avec le backend Express via `fetch` (`frontend/src/
 - [x] **v1.5 — Sift Web Max & DevOps** : ICO, XML, XLSX, PDF (fusion + optimisation), compression sans conversion (`same`), comparateur Avant/Après en direct, purge EXIF, renommage par lot, validation Magic Bytes, Historique SQLite & KPIs, tests `node:test`, Docker Compose et CI GitHub Actions.
 - [x] **v2.0 — Sift Portable (Clé USB) & Moteurs Modulaires** : mode portable autonome (`Lancer-Sift.bat` + Node.js 24 embarqué), déport `%TEMP%`, port dynamique, éjection sécurisée, gestionnaire `/engines` FFmpeg 1 clic (Audio/Vidéo) et workflow `release-portable.yml` (`Sift-Portable-win64.zip`).
 - [x] **v3.0 — Sift Desktop ++ (Windows Tauri v2)** : profils de performance Éco/Normal/Turbo, Pipelines chaînés (`Workflows`), Dossiers surveillés (`Watch Folders`) avec journal SQLite, shell natif Tauri v2 (superviseur Node silencieux, System Tray, instance unique, clic-droit Explorateur `HKCU`, sélecteur de dossier natif) et workflow `release-desktop.yml` (`Sift-Desktop-Setup.exe`).
+- [x] **v3.1.0 — Shell Portable USB, Options OS Natives & Finitions Release** : coquille dédiée **PortableShell** (accent Ambre + onglet stockage USB + lanceur silencieux), options Windows natives (mémorisation fenêtre, Mica Windows 11, notifications, dossier de sortie par défaut), support `?lang=fr|en` + page pont `/sift/en/`, et visuels OpenGraph / Social Preview.
 
 ### Organisation Git & DevOps
 Bien que réalisé en autonomie (solo), le projet applique rigoureusement le workflow collaboratif DevOps :
-- **Pilotage par GitHub Issues** (`#1` Backend/SQLite, `#2` Moteur de conversion, `#3` Frontend, `#4` Branding & Docs) et jalons par version (`v1.0` → `v3.0`).
+- **Pilotage par GitHub Issues** (`#1` Backend/SQLite, `#2` Moteur de conversion, `#3` Frontend, `#4` Branding & Docs) et jalons par version (`v1.0` → `v3.1.0`).
 - **Séparation stricte des branches & sprints** :
   - `main` : branche de référence stable, mise à jour uniquement via Pull Requests.
   - `back` & `front` : développements v1.0 isolés par périmètre.
   - `feat/web-engine-pro`, `feat/web-ui-pro`, `feat/devops-ci-docker` : Sprints v1.5.
   - `feat/portable-core`, `feat/modular-engines`, `ops/portable-release-ci` : Sprints v2.0.
   - `feat/desktop-automation`, `feat/desktop-tauri-shell`, `ops/desktop-release-ci` : Sprints v3.0 (automatisation, shell natif Tauri v2, workflow Windows `release-desktop.yml` et documentation finale).
+  - `polish/desktop-micro-craft`, `feat/desktop-os-options`, `refactor/portable-usb-v31`, `chore/release-v3.1.0-prep` : Préparation release v3.1.0.
 - **Commits conventionnels & Pull Requests** : livraisons découpées en commits explicites (`chore(...)`, `feat(...)`, `test(...)`, `build(...)`, `ops(...)`, `ci: ...`, `docs(...)`), validées automatiquement par la CI.
 - **Sécurité & portabilité** : aucun secret ni fichier `.env` versionné ; présence des modèles `.env.example` dans `/backend` et `/frontend`.
 

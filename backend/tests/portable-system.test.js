@@ -288,7 +288,7 @@ describe('Sift Backend — System Routes & Portable USB Mode', () => {
       mode: 'desktop',
       frontendDistDir: null,
       getRuntimeInfo: () => ({
-        version: '3.0.0',
+        version: '3.1.0',
         mode: 'desktop',
         port: desktopServer?.address()?.port ?? 3001,
         dataDir: tmpDir,
@@ -336,7 +336,7 @@ describe('Sift Backend — System Routes & Portable USB Mode', () => {
       // /api/system/info reports desktop mode
       const info = await (await fetch(`${desktopUrl}/api/system/info`)).json();
       assert.equal(info.mode, 'desktop');
-      assert.equal(info.version, '3.0.0');
+      assert.equal(info.version, '3.1.0');
 
       // /api/system/shutdown is permitted in desktop mode
       const shutRes = await fetch(`${desktopUrl}/api/system/shutdown`, {

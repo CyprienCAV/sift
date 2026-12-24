@@ -7,6 +7,15 @@ const STORAGE_KEY = 'sift-lang';
 function getInitialLanguage() {
   if (typeof window === 'undefined') return 'fr';
   try {
+    const paramLang = new URLSearchParams(window.location.search).get('lang');
+    const normalized = typeof paramLang === 'string' ? paramLang.trim().toLowerCase() : '';
+    if (normalized === 'fr' || normalized === 'en') {
+      return normalized;
+    }
+  } catch {
+    // Ignore URL parsing errors
+  }
+  try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === 'fr' || stored === 'en') return stored;
   } catch {
@@ -20,7 +29,26 @@ function getNestedValue(obj, path) {
 }
 
 export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState(getInitialLanguage);
+  const [lang, setLangState] = useState(getInitialLanguage);
+
+  const setLang = useCallback((nextLang) => {
+    if (nextLang !== 'fr' && nextLang !== 'en') return;
+    setLangState(nextLang);
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('lang')) {
+        url.searchParams.delete('lang');
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
+    } catch {
+      // Ignore history API errors
+    }
+  }, []);
+
+  const toggleLang = useCallback(() => {
+    setLang(lang === 'fr' ? 'en' : 'fr');
+  }, [lang, setLang]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -52,11 +80,11 @@ export function LanguageProvider({ children }) {
     () => ({
       lang,
       setLang,
-      toggleLang: () => setLang((prev) => (prev === 'fr' ? 'en' : 'fr')),
+      toggleLang,
       t,
       dict: translations[lang],
     }),
-    [lang, t],
+    [lang, setLang, toggleLang, t],
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;

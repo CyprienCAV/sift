@@ -93,7 +93,7 @@ describe('Sift Backend v3.0 — Desktop Mode, Performance Profiles, Workflows & 
     });
     assert.equal(customCfg.mode, 'desktop');
     assert.equal(customCfg.isDesktop, true);
-    assert.equal(customCfg.appVersion, '3.0.0');
+    assert.equal(customCfg.appVersion, '3.1.0');
     assert.equal(customCfg.databasePath, path.join(customDesktopRoot, 'data', 'app.db'));
     assert.equal(customCfg.enginesDir, path.join(customDesktopRoot, 'engines'));
 
@@ -110,7 +110,7 @@ describe('Sift Backend v3.0 — Desktop Mode, Performance Profiles, Workflows & 
     const infoRes = await fetch(`${baseUrl}/api/system/info`);
     assert.equal(infoRes.status, 200);
     const info = await infoRes.json();
-    assert.equal(info.version, '3.0.0');
+    assert.equal(info.version, '3.1.0');
     assert.equal(info.performanceProfile, 'normal');
     assert.ok(info.cpuCount >= 1);
 

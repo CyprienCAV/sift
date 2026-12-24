@@ -781,7 +781,7 @@ export const translations = {
       bento: {
         desktop: {
           name: 'Sift Desktop ++ (Windows)',
-          badge: 'Recommandé · v3.0',
+          badge: 'Recommandé · v3.1.0',
           tagline: 'Application Windows rapide, complète & sans droits admin',
           description:
             'Pensé pour vos flux quotidiens : convertissez d’un clic droit dans l’Explorateur, débloquez l’Audio & la Vidéo en local et automatisez vos dossiers en arrière-plan.',
@@ -811,7 +811,7 @@ export const translations = {
         },
         portable: {
           name: 'Sift Portable — Clé USB',
-          badge: 'Windows x64 · v2.0',
+          badge: 'Windows x64 · v3.1.0',
           tagline: 'Zéro installation, 100 % hors-ligne',
           description:
             'Glissez Sift sur une clé USB pour disposer de votre studio de conversion complet sur n’importe quel PC Windows.',
@@ -1680,7 +1680,7 @@ export const translations = {
       bento: {
         desktop: {
           name: 'Sift Desktop ++ (Windows)',
-          badge: 'Recommended · v3.0',
+          badge: 'Recommended · v3.1.0',
           tagline: 'Fast, complete Windows app with no admin rights needed',
           description:
             'Built for daily power workflows: convert straight from Windows Explorer right-click, unlock local Audio & Video, and automate background folders.',
@@ -1710,7 +1710,7 @@ export const translations = {
         },
         portable: {
           name: 'Sift Portable — USB Drive',
-          badge: 'Windows x64 · v2.0',
+          badge: 'Windows x64 · v3.1.0',
           tagline: 'Zero install, 100% offline',
           description:
             'Keep Sift on any USB flash drive to carry your full offline conversion studio onto any Windows PC.',

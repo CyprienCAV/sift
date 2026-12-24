@@ -681,7 +681,7 @@ export default function SettingsView({
 
   const updateResult = updateState?.result || null;
   const checkingUpdates = Boolean(updateState?.checking);
-  const currentVersion = systemInfo?.version || '3.0.0';
+  const currentVersion = systemInfo?.version || '3.1.0';
 
   const freeDiskBytes =
     typeof systemInfo?.freeDiskBytes === 'number' && Number.isFinite(systemInfo.freeDiskBytes)
