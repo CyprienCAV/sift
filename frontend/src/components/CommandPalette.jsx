@@ -374,7 +374,7 @@ export default function CommandPalette({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -6 }}
             transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-            className="sift-elevated w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)] shadow-[0_24px_80px_rgba(0,0,0,0.48)]"
+            className="sift-palette-panel w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--border-hover)] bg-[var(--bg-card)]"
           >
             {/* Barre de recherche */}
             <div className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3">
@@ -396,8 +396,8 @@ export default function CommandPalette({
               </kbd>
             </div>
 
-            {/* Liste des commandes */}
-            <div ref={listRef} className="sift-scroll max-h-[340px] overflow-y-auto p-2">
+            {/* Liste des commandes (scrollbar ultra-fine 4px au survol) */}
+            <div ref={listRef} className="sift-scroll-thin max-h-[340px] overflow-y-auto p-2">
               {groupedSections.length === 0 ? (
                 <p className="py-10 text-center text-xs text-[var(--text-muted)]">
                   {t('palette.noResults')}
@@ -416,21 +416,37 @@ export default function CommandPalette({
                           <button
                             key={cmd.id}
                             data-cmd-index={cmd.flatIndex}
+                            data-selected={isSelected ? 'true' : 'false'}
                             type="button"
                             onMouseEnter={() => setSelectedIndex(cmd.flatIndex)}
                             onClick={() => {
                               onClose?.();
                               cmd.run?.();
                             }}
-                            className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                            className={`relative flex w-full items-center justify-between gap-2 overflow-hidden rounded-xl py-2 pl-3 pr-2.5 text-left text-xs font-medium transition-colors ${
                               isSelected
-                                ? 'text-[var(--text-primary)]'
-                                : 'text-[var(--text-secondary)]'
+                                ? 'sift-inset-highlight text-[var(--text-primary)]'
+                                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                             style={
-                              isSelected ? { backgroundColor: 'var(--accent-soft)' } : undefined
+                              isSelected
+                                ? {
+                                    backgroundColor: 'var(--accent-soft)',
+                                    boxShadow: 'inset 0 0 0 1px var(--accent-ring)',
+                                  }
+                                : undefined
                             }
                           >
+                            {isSelected && (
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full"
+                                style={{
+                                  backgroundColor: 'var(--accent)',
+                                  boxShadow: '0 0 8px var(--accent-ring)',
+                                }}
+                              />
+                            )}
                             <span className="flex min-w-0 items-center gap-2.5">
                               {cmd.swatch ? (
                                 <span

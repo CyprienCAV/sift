@@ -275,6 +275,54 @@
   background-color: rgba(124, 139, 161, 0.56);
 }
 
+/* Ultra-thin 4px scrollbar revealed smoothly on hover (Command Palette, drawers) */
+.sift-scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.sift-scroll-thin:hover {
+  scrollbar-color: rgba(124, 139, 161, 0.34) transparent;
+}
+
+.sift-scroll-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.sift-scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sift-scroll-thin::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+  transition: background-color 180ms ease;
+}
+
+.sift-scroll-thin:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(124, 139, 161, 0.34);
+}
+
+.sift-scroll-thin::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(124, 139, 161, 0.58);
+}
+
+/* Floating Command Palette surface with crisp top edge highlight */
+.sift-palette-panel {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+    0 24px 80px rgba(15, 23, 42, 0.22),
+    0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.dark .sift-palette-panel {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.085),
+    0 28px 88px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
 /* Curseur de qualité minimaliste piloté par --accent */
 input[type="range"].sift-range {
   -webkit-appearance: none;
