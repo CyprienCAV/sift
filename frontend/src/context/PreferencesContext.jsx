@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getDesktopOsConfig,
   hasTauriRuntime,
@@ -43,9 +43,19 @@ function readSystemDark() {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
+function hasPersistedPreferences() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(window.localStorage.getItem(PREFERENCES_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export function PreferencesProvider({ children }) {
   const [preferences, setPreferencesState] = useState(loadInitialPreferences);
   const [systemDark, setSystemDark] = useState(readSystemDark);
+  const hasExplicitPrefsRef = useRef(hasPersistedPreferences());
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -110,7 +120,9 @@ export function PreferencesProvider({ children }) {
     root.style.setProperty('--accent-ring', tone.ring);
 
     try {
-      window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+      if (hasExplicitPrefsRef.current) {
+        window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+      }
       window.localStorage.setItem(LEGACY_THEME_STORAGE_KEY, resolvedTheme);
     } catch {
       // Ignore storage quota errors
@@ -122,10 +134,17 @@ export function PreferencesProvider({ children }) {
   }, [isDark, preferences, resolvedTheme]);
 
   const updatePreferences = useCallback((patch) => {
+    hasExplicitPrefsRef.current = true;
     setPreferencesState((prev) => {
       const nextRaw = typeof patch === 'function' ? patch(prev) : { ...prev, ...patch };
       return sanitizePreferences(nextRaw);
     });
+  }, []);
+
+  const applyModeDefaults = useCallback((mode) => {
+    if (mode !== 'portable' || hasExplicitPrefsRef.current) return;
+    hasExplicitPrefsRef.current = true;
+    setPreferencesState((prev) => sanitizePreferences({ ...prev, accent: 'amber' }));
   }, []);
 
   const setThemeMode = useCallback(
@@ -194,8 +213,11 @@ export function PreferencesProvider({ children }) {
     (autoCheckUpdates) => updatePreferences({ autoCheckUpdates: Boolean(autoCheckUpdates) }),
     [updatePreferences],
   );
-  const resetPreferences = useCallback(() => {
-    setPreferencesState(DEFAULT_PREFERENCES);
+  const resetPreferences = useCallback((mode) => {
+    hasExplicitPrefsRef.current = true;
+    const nextDefaults =
+      mode === 'portable' ? { ...DEFAULT_PREFERENCES, accent: 'amber' } : DEFAULT_PREFERENCES;
+    setPreferencesState(nextDefaults);
     if (hasTauriRuntime()) {
       updateDesktopOsConfig({
         rememberWindowState: DEFAULT_PREFERENCES.rememberWindowState,
@@ -212,6 +234,7 @@ export function PreferencesProvider({ children }) {
       reducedMotion: preferences.animations === 'reduced',
       isCompact: preferences.density === 'compact',
       updatePreferences,
+      applyModeDefaults,
       setThemeMode,
       toggleTheme,
       setAccent,
@@ -233,6 +256,7 @@ export function PreferencesProvider({ children }) {
       resolvedTheme,
       isDark,
       updatePreferences,
+      applyModeDefaults,
       setThemeMode,
       toggleTheme,
       setAccent,

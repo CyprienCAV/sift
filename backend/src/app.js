@@ -48,7 +48,9 @@ export function createApp(options = {}) {
       mode: runtimeMode,
       port: typeof options.getPort === 'function' ? options.getPort() : PORT,
       dataDir: options.dataDir || DATA_DIR,
+      dataDirLabel: runtimeMode === 'desktop' ? 'AppData/Sift/data' : './data',
       tempDir: options.tempDir || TEMP_DIR,
+      tempDirMode: runtimeMode === 'portable' || runtimeMode === 'desktop' ? 'host_temp' : 'local',
       enginesDir: options.enginesDir || getEnginesDir(),
     }));
 

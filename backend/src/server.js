@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   APP_VERSION,
   DATA_DIR,
@@ -21,13 +22,41 @@ import { createApp } from './app.js';
 
 const PORTABLE_MAX_PORT = 3020;
 
-function openInDefaultBrowser(url) {
+function findWindowsAppBrowser() {
+  if (process.platform !== 'win32') return null;
+  const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const localAppData = process.env.LOCALAPPDATA || '';
+
+  const candidates = [
+    path.join(programFilesX86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  ];
+  if (localAppData) {
+    candidates.push(
+      path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(localAppData, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    );
+  }
+
+  return candidates.find((candidate) => fs.existsSync(candidate)) || null;
+}
+
+function openInDefaultBrowser(url, { preferAppWindow = false } = {}) {
   let command;
   let args;
 
   if (process.platform === 'win32') {
-    command = 'cmd.exe';
-    args = ['/c', 'start', '', url];
+    const appBrowser = preferAppWindow ? findWindowsAppBrowser() : null;
+    if (appBrowser) {
+      command = appBrowser;
+      args = [`--app=${url}`, '--window-size=1280,780', '--no-first-run'];
+    } else {
+      command = 'cmd.exe';
+      args = ['/c', 'start', '', url];
+    }
   } else if (process.platform === 'darwin') {
     command = 'open';
     args = [url];
@@ -43,11 +72,15 @@ function openInDefaultBrowser(url) {
       windowsHide: true,
     });
     child.on('error', () => {
-      // Ignore si l'environnement est headless (ex: CI / serveur sans navigateur)
+      if (preferAppWindow && process.platform === 'win32' && command !== 'cmd.exe') {
+        openInDefaultBrowser(url, { preferAppWindow: false });
+      }
     });
     child.unref();
   } catch {
-    // Non bloquant
+    if (preferAppWindow && process.platform === 'win32' && command !== 'cmd.exe') {
+      openInDefaultBrowser(url, { preferAppWindow: false });
+    }
   }
 }
 
@@ -114,6 +147,7 @@ const startedWatchers = startActiveWatchers();
 let activePort = PORT;
 let activeServer = null;
 let isShuttingDown = false;
+let hasFinalized = false;
 
 function shutdown(reason) {
   if (isShuttingDown) return;
@@ -123,6 +157,8 @@ function shutdown(reason) {
   stopAllWatchers();
 
   const finalize = () => {
+    if (hasFinalized) return;
+    hasFinalized = true;
     closeDatabase();
     cleanupPortableTemp();
     process.exit(0);
@@ -182,7 +218,9 @@ if (IS_PORTABLE || IS_DESKTOP) {
 }
 
 if (process.argv.includes('--open')) {
-  openInDefaultBrowser(displayUrl);
+  const preferAppWindow =
+    IS_PORTABLE || process.argv.includes('--app-window') || process.env.SIFT_APP_WINDOW === '1';
+  openInDefaultBrowser(displayUrl, { preferAppWindow });
 }
 
 process.on('SIGINT', () => shutdown('SIGINT'));

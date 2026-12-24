@@ -143,10 +143,17 @@ describe('Sift Backend — System Routes & Portable USB Mode', () => {
       assert.equal(api404.status, 404);
       assert.deepEqual(await api404.json(), { error: 'Route API introuvable.' });
 
-      // /api/system/info reports portable mode
+      // /api/system/info reports portable mode & enriched storage metadata
       const info = await (await fetch(`${portableUrl}/api/system/info`)).json();
       assert.equal(info.mode, 'portable');
       assert.equal(info.tempDir, path.join(os.tmpdir(), 'sift-work'));
+      assert.equal(info.dataDirLabel, './data');
+      assert.equal(info.tempDirMode, 'host_temp');
+      assert.equal(typeof info.ffmpegInstalled, 'boolean');
+      assert.equal(typeof info.freeDiskBytes, 'number');
+      assert.ok(info.freeDiskBytes >= 0);
+      assert.equal(typeof info.totalDiskBytes, 'number');
+      assert.ok(info.totalDiskBytes >= info.freeDiskBytes);
 
       // /api/system/shutdown returns 200 and fires callback
       const shutRes = await fetch(`${portableUrl}/api/system/shutdown`, { method: 'POST' });
@@ -156,6 +163,120 @@ describe('Sift Backend — System Routes & Portable USB Mode', () => {
       assert.equal(shutdownReason, 'api_shutdown');
     } finally {
       await new Promise((resolve) => portableServer.close(resolve));
+    }
+  });
+
+  it('portable server shuts down cleanly on POST /api/system/shutdown (watch folders, DB flush, HTTP & temp cleanup)', async () => {
+    const { spawn } = await import('node:child_process');
+    const net = await import('node:net');
+
+    const freePort = await new Promise((resolve, reject) => {
+      const probe = net.createServer();
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', () => {
+        const addr = probe.address();
+        probe.close(() => resolve(addr.port));
+      });
+    });
+
+    const portableRoot = path.join(tmpDir, 'portable-shutdown-real');
+    const portableTemp = path.join(tmpDir, 'portable-shutdown-temp');
+    const watchIn = path.join(tmpDir, 'watch-in');
+    const watchOut = path.join(tmpDir, 'watch-out');
+    fs.mkdirSync(portableRoot, { recursive: true });
+    fs.mkdirSync(watchIn, { recursive: true });
+    fs.mkdirSync(watchOut, { recursive: true });
+    fs.writeFileSync(path.join(portableRoot, 'portable.flag'), 'portable\n');
+
+    const serverScript = path.resolve(import.meta.dirname, '..', 'src', 'server.js');
+    const child = spawn(process.execPath, [serverScript], {
+      env: {
+        ...process.env,
+        PORT: String(freePort),
+        SIFT_PORTABLE: '1',
+        SIFT_PORTABLE_ROOT: portableRoot,
+        SIFT_TEMP_ROOT: portableTemp,
+        SIFT_DISABLE_SYSTEM_FFMPEG: '1',
+      },
+      stdio: 'ignore',
+    });
+
+    const baseUrl = `http://127.0.0.1:${freePort}`;
+    try {
+      let ready = false;
+      for (let i = 0; i < 40; i += 1) {
+        if (child.exitCode !== null) {
+          throw new Error(`Portable server exited prematurely with code ${child.exitCode}`);
+        }
+        try {
+          const health = await fetch(`${baseUrl}/api/health`);
+          if (health.ok) {
+            ready = true;
+            break;
+          }
+        } catch {
+          // Server still starting
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.equal(ready, true, 'Portable server should become ready');
+
+      // Check enriched /api/system/info on real portable runtime
+      const info = await (await fetch(`${baseUrl}/api/system/info`)).json();
+      assert.equal(info.mode, 'portable');
+      assert.equal(info.dataDirLabel, './data');
+      assert.equal(info.tempDirMode, 'host_temp');
+      assert.equal(info.ffmpegInstalled, false);
+      assert.equal(typeof info.freeDiskBytes, 'number');
+      assert.equal(typeof info.totalDiskBytes, 'number');
+
+      // Create an active Watch Folder to verify stopAllWatchers() runs cleanly on shutdown
+      const wfRes = await fetch(`${baseUrl}/api/watch-folders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'USB Shutdown Test',
+          source_dir: watchIn,
+          output_dir: watchOut,
+          target_format: 'webp',
+          quality: 80,
+          enabled: true,
+        }),
+      });
+      assert.equal(wfRes.status, 201);
+      assert.ok(fs.existsSync(portableTemp), 'Portable temp dir should exist before shutdown');
+      assert.ok(
+        fs.existsSync(path.join(portableRoot, 'data', 'app.db')),
+        'Portable DB file should be created under ./data',
+      );
+
+      // Trigger clean shutdown
+      const shutRes = await fetch(`${baseUrl}/api/system/shutdown`, { method: 'POST' });
+      assert.equal(shutRes.status, 200);
+      assert.deepEqual(await shutRes.json(), { status: 'shutting_down' });
+
+      const exitCode = await new Promise((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error('Portable server did not exit cleanly within 5s')),
+          5000,
+        );
+        child.once('exit', (code) => {
+          clearTimeout(timeout);
+          resolve(code);
+        });
+      });
+
+      assert.equal(exitCode, 0);
+      assert.equal(fs.existsSync(portableTemp), false, 'Host temp dir should be purged on shutdown');
+      assert.ok(
+        fs.existsSync(path.join(portableRoot, 'data', 'app.db')),
+        'Portable DB should persist safely in ./data after shutdown',
+      );
+      await assert.rejects(() => fetch(`${baseUrl}/api/health`));
+    } finally {
+      if (child.exitCode === null) {
+        child.kill('SIGTERM');
+      }
     }
   });
 
