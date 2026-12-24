@@ -113,6 +113,13 @@ export const DEFAULT_PREFERENCES = {
   animations: 'enabled', // 'enabled' | 'reduced'
   closeBehavior: 'tray', // 'tray' | 'quit'
   defaultQuality: 80, // 10..100
+  rememberWindowState: true,
+  nativeNotifications: true,
+  notifyAlways: false,
+  defaultOutputDir: '',
+  postConvertAction: 'none', // 'none' | 'open_folder'
+  micaEnabled: false,
+  autoCheckUpdates: true,
 };
 
 export function clampQuality(value) {
@@ -140,5 +147,32 @@ export function sanitizePreferences(raw) {
       ? input.closeBehavior
       : DEFAULT_PREFERENCES.closeBehavior,
     defaultQuality: clampQuality(input.defaultQuality ?? DEFAULT_PREFERENCES.defaultQuality),
+    rememberWindowState:
+      typeof input.rememberWindowState === 'boolean'
+        ? input.rememberWindowState
+        : DEFAULT_PREFERENCES.rememberWindowState,
+    nativeNotifications:
+      typeof input.nativeNotifications === 'boolean'
+        ? input.nativeNotifications
+        : DEFAULT_PREFERENCES.nativeNotifications,
+    notifyAlways:
+      typeof input.notifyAlways === 'boolean'
+        ? input.notifyAlways
+        : DEFAULT_PREFERENCES.notifyAlways,
+    defaultOutputDir:
+      typeof input.defaultOutputDir === 'string'
+        ? input.defaultOutputDir.trim()
+        : DEFAULT_PREFERENCES.defaultOutputDir,
+    postConvertAction: ['none', 'open_folder'].includes(input.postConvertAction)
+      ? input.postConvertAction
+      : DEFAULT_PREFERENCES.postConvertAction,
+    micaEnabled:
+      typeof input.micaEnabled === 'boolean'
+        ? input.micaEnabled
+        : DEFAULT_PREFERENCES.micaEnabled,
+    autoCheckUpdates:
+      typeof input.autoCheckUpdates === 'boolean'
+        ? input.autoCheckUpdates
+        : DEFAULT_PREFERENCES.autoCheckUpdates,
   };
 }

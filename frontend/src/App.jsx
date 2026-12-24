@@ -17,7 +17,9 @@ import SettingsView from './components/SettingsView.jsx';
 import SiftLogo from './components/SiftLogo.jsx';
 import Toast from './components/Toast.jsx';
 import { useLanguage } from './context/LanguageContext.jsx';
-import { isTauriDesktop } from './utils/desktopBridge.js';
+import { usePreferences } from './context/PreferencesContext.jsx';
+import { hasTauriRuntime, isTauriDesktop, notifyNative } from './utils/desktopBridge.js';
+import { checkForAppUpdate } from './utils/updateChecker.js';
 
 function detectInitialRuntimeMode() {
   if (isTauriDesktop()) return 'desktop';
@@ -34,9 +36,11 @@ const VIEW_SHORTCUT_MAP = {
 
 export default function App() {
   const { t } = useLanguage();
+  const { preferences } = usePreferences();
   const [runtimeMode, setRuntimeMode] = useState(detectInitialRuntimeMode);
   const [systemInfo, setSystemInfo] = useState(null);
   const [activeView, setActiveView] = useState('converter');
+  const [settingsTab, setSettingsTab] = useState('appearance');
   const [apiOnline, setApiOnline] = useState(true);
   const [portableStopped, setPortableStopped] = useState(false);
 
@@ -48,12 +52,15 @@ export default function App() {
   const [isConverting, setIsConverting] = useState(false);
   const [workflows, setWorkflows] = useState([]);
   const [pendingWorkflowRunId, setPendingWorkflowRunId] = useState(null);
+  const [updateState, setUpdateState] = useState({ checking: false, result: null });
 
   const [enginesModalOpen, setEnginesModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [ffmpegInstalled, setFfmpegInstalled] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
+  const lastWatchLogIdRef = useRef(null);
+  const autoUpdateCheckedRef = useRef(false);
 
   const isDesktopShell = runtimeMode === 'desktop' || runtimeMode === 'portable';
 
@@ -66,6 +73,39 @@ export default function App() {
       setToast(null);
     }, 4200);
   }, []);
+
+  const openSettingsTab = useCallback((tabId = 'appearance') => {
+    setSettingsTab(tabId);
+    setActiveView('settings');
+  }, []);
+
+  const handleCheckUpdates = useCallback(
+    async ({ silent = false } = {}) => {
+      setUpdateState((prev) => ({ ...prev, checking: true }));
+      const currentVersion = systemInfo?.version || '3.0.0';
+      const result = await checkForAppUpdate(currentVersion);
+      if (silent && result.status === 'offline') {
+        setUpdateState((prev) => ({ checking: false, result: prev.result }));
+        return result;
+      }
+      setUpdateState({ checking: false, result });
+
+      if (result.status === 'update_available') {
+        notify({
+          type: 'info',
+          message: t('settings.updatesAvailableTitle', { version: result.latestVersion }),
+        });
+      } else if (!silent) {
+        if (result.status === 'up_to_date') {
+          notify({ type: 'success', message: t('settings.updatesUpToDate') });
+        } else {
+          notify({ type: 'info', message: t('settings.updatesOffline') });
+        }
+      }
+      return result;
+    },
+    [systemInfo?.version, notify, t],
+  );
 
   const checkHealth = useCallback(async () => {
     try {
@@ -137,6 +177,92 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isDesktopShell]);
+
+  // Vérification automatique discrète des mises à jour au lancement (Desktop uniquement)
+  useEffect(() => {
+    if (
+      runtimeMode !== 'desktop' ||
+      !preferences.autoCheckUpdates ||
+      autoUpdateCheckedRef.current
+    ) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      autoUpdateCheckedRef.current = true;
+      handleCheckUpdates({ silent: true });
+    }, 3200);
+    return () => clearTimeout(timer);
+  }, [runtimeMode, preferences.autoCheckUpdates, handleCheckUpdates]);
+
+  // Notifications Windows natives pour les Dossiers surveillés actifs (anti-spam regroupé)
+  useEffect(() => {
+    if (
+      runtimeMode !== 'desktop' ||
+      !hasTauriRuntime() ||
+      activeWatchCount <= 0 ||
+      !preferences.nativeNotifications
+    ) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const pollWatchLogs = async () => {
+      try {
+        const logs = await api.getWatchFolderLogs();
+        if (cancelled || !Array.isArray(logs) || logs.length === 0) return;
+
+        const maxId = logs.reduce((acc, row) => Math.max(acc, Number(row.id || 0)), 0);
+        if (lastWatchLogIdRef.current === null) {
+          lastWatchLogIdRef.current = maxId;
+          return;
+        }
+
+        const freshSuccess = logs.filter(
+          (row) => Number(row.id || 0) > lastWatchLogIdRef.current && row.status === 'success',
+        );
+        if (maxId > lastWatchLogIdRef.current) {
+          lastWatchLogIdRef.current = maxId;
+        }
+
+        if (freshSuccess.length === 0) return;
+
+        setHistoryRefreshKey((prev) => prev + 1);
+        const latest = freshSuccess[0];
+        const title = latest.folder_name ? `Sift · ${latest.folder_name}` : 'Sift';
+        const body =
+          freshSuccess.length === 1
+            ? t('converter.nativeWatchNotifyOne', {
+                source: latest.source_file,
+                output: latest.output_file || latest.source_file,
+              })
+            : t('converter.nativeWatchNotifyMany', {
+                count: freshSuccess.length,
+                latest: latest.output_file || latest.source_file,
+              });
+
+        await notifyNative({
+          title,
+          body,
+          onlyWhenBackground: !preferences.notifyAlways,
+        });
+      } catch {
+        // Ignore transient polling errors
+      }
+    };
+
+    pollWatchLogs();
+    const interval = setInterval(pollWatchLogs, 6000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [
+    runtimeMode,
+    activeWatchCount,
+    preferences.nativeNotifications,
+    preferences.notifyAlways,
+    t,
+  ]);
 
   // Synchronise le mini-widget "Espace économisé" dans le pied de sidebar
   useEffect(() => {
@@ -318,6 +444,10 @@ export default function App() {
               runtimeMode={runtimeMode}
               systemInfo={systemInfo}
               ffmpegInstalled={ffmpegInstalled}
+              activeTab={settingsTab}
+              onTabChange={setSettingsTab}
+              updateState={updateState}
+              onCheckUpdates={() => handleCheckUpdates({ silent: false })}
               onOpenEngines={() => setEnginesModalOpen(true)}
               onHistoryCleared={() => setHistoryRefreshKey((prev) => prev + 1)}
               onPerfChanged={() => setPerfRefreshKey((prev) => prev + 1)}
@@ -369,7 +499,10 @@ export default function App() {
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         isDesktopShell={isDesktopShell}
+        runtimeMode={runtimeMode}
         onSelectView={setActiveView}
+        onOpenSettingsTab={openSettingsTab}
+        onCheckUpdates={() => handleCheckUpdates({ silent: false })}
         onOpenEngines={() => setEnginesModalOpen(true)}
         workflows={workflows}
         onRunWorkflow={handleRunWorkflowFromPalette}

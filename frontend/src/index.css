@@ -68,6 +68,26 @@
   --density-row-py: 0.42rem;
 }
 
+/* Optional Windows 11 Mica translucent backdrop (strictly gated on active native Mica) */
+:root[data-vibrancy="mica"] {
+  --bg-app: transparent;
+  --bg-panel: rgba(255, 255, 255, 0.72);
+  --bg-card: rgba(255, 255, 255, 0.80);
+  --bg-subtle: rgba(234, 239, 246, 0.72);
+}
+
+:root.dark[data-vibrancy="mica"] {
+  --bg-app: transparent;
+  --bg-panel: rgba(15, 19, 27, 0.68);
+  --bg-card: rgba(21, 27, 39, 0.76);
+  --bg-subtle: rgba(27, 34, 49, 0.74);
+}
+
+:root[data-vibrancy="mica"],
+:root[data-vibrancy="mica"] body {
+  background-color: transparent !important;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
