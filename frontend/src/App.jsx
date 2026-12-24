@@ -1,4 +1,3 @@
-import { CheckCircle2, ShieldCheck, Usb } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IS_STANDALONE, api } from './api/client.js';
 import AutomationSection from './components/AutomationSection.jsx';
@@ -13,8 +12,8 @@ import Footer from './components/Footer.jsx';
 import HeroSection from './components/HeroSection.jsx';
 import HistorySection from './components/HistorySection.jsx';
 import Navbar from './components/Navbar.jsx';
+import PortableShell, { PortableShutdownScreen } from './components/PortableShell.jsx';
 import SettingsView from './components/SettingsView.jsx';
-import SiftLogo from './components/SiftLogo.jsx';
 import Toast from './components/Toast.jsx';
 import { useLanguage } from './context/LanguageContext.jsx';
 import { usePreferences } from './context/PreferencesContext.jsx';
@@ -36,13 +35,15 @@ const VIEW_SHORTCUT_MAP = {
 
 export default function App() {
   const { t } = useLanguage();
-  const { preferences } = usePreferences();
+  const { preferences, applyModeDefaults } = usePreferences();
   const [runtimeMode, setRuntimeMode] = useState(detectInitialRuntimeMode);
   const [systemInfo, setSystemInfo] = useState(null);
   const [activeView, setActiveView] = useState('converter');
   const [settingsTab, setSettingsTab] = useState('appearance');
   const [apiOnline, setApiOnline] = useState(true);
   const [portableStopped, setPortableStopped] = useState(false);
+  const [portableShuttingDown, setPortableShuttingDown] = useState(false);
+  const [portableEjectConfirmOpen, setPortableEjectConfirmOpen] = useState(false);
 
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [formatsRefreshKey, setFormatsRefreshKey] = useState(0);
@@ -62,6 +63,7 @@ export default function App() {
   const lastWatchLogIdRef = useRef(null);
   const autoUpdateCheckedRef = useRef(false);
 
+  const isPortableShell = runtimeMode === 'portable';
   const isDesktopShell = runtimeMode === 'desktop' || runtimeMode === 'portable';
 
   const notify = useCallback((nextToast) => {
@@ -77,6 +79,34 @@ export default function App() {
   const openSettingsTab = useCallback((tabId = 'appearance') => {
     setSettingsTab(tabId);
     setActiveView('settings');
+  }, []);
+
+  const openUsbSettings = useCallback(() => {
+    setSettingsTab('usb');
+    setActiveView('settings');
+  }, []);
+
+  const refreshSystemInfo = useCallback(async () => {
+    try {
+      const info = await api.getSystemInfo();
+      if (!info) return null;
+      setSystemInfo(info);
+      if (typeof info.ffmpegInstalled === 'boolean') {
+        setFfmpegInstalled(info.ffmpegInstalled);
+      }
+      if (isTauriDesktop()) {
+        setRuntimeMode('desktop');
+      } else if (
+        info.mode === 'desktop' ||
+        info.mode === 'portable' ||
+        info.mode === 'web-standalone'
+      ) {
+        setRuntimeMode(info.mode);
+      }
+      return info;
+    } catch {
+      return null;
+    }
   }, []);
 
   const handleCheckUpdates = useCallback(
@@ -121,17 +151,50 @@ export default function App() {
   }, []);
 
   const handlePortableShutdown = useCallback(() => {
+    setPortableEjectConfirmOpen(false);
+    setPortableShuttingDown(false);
+    setActiveWatchCount(0);
     setApiOnline(false);
     setPortableStopped(true);
   }, []);
 
-  const handleEnginesChanged = useCallback((enginesList) => {
-    if (Array.isArray(enginesList)) {
-      const ffmpeg = enginesList.find((e) => e.id === 'ffmpeg');
-      setFfmpegInstalled(Boolean(ffmpeg?.installed));
+  const executePortableShutdown = useCallback(async () => {
+    if (portableShuttingDown) return;
+    setPortableShuttingDown(true);
+    try {
+      await api.shutdownPortableServer();
+      handlePortableShutdown();
+    } catch (err) {
+      setPortableShuttingDown(false);
+      notify({
+        type: 'error',
+        message: err?.message || t('portable.shutdownError'),
+      });
     }
-    setFormatsRefreshKey((prev) => prev + 1);
-  }, []);
+  }, [portableShuttingDown, handlePortableShutdown, notify, t]);
+
+  const handleRequestPortableEject = useCallback(() => {
+    if (portableShuttingDown) return;
+    if (isConverting || activeWatchCount > 0) {
+      setPortableEjectConfirmOpen(true);
+      return;
+    }
+    executePortableShutdown();
+  }, [portableShuttingDown, isConverting, activeWatchCount, executePortableShutdown]);
+
+  const handleEnginesChanged = useCallback(
+    (enginesList) => {
+      if (Array.isArray(enginesList)) {
+        const ffmpeg = enginesList.find((e) => e.id === 'ffmpeg');
+        setFfmpegInstalled(Boolean(ffmpeg?.installed));
+      }
+      setFormatsRefreshKey((prev) => prev + 1);
+      if (isPortableShell) {
+        refreshSystemInfo();
+      }
+    },
+    [isPortableShell, refreshSystemInfo],
+  );
 
   const handleRunWorkflowFromPalette = useCallback(
     (workflowId) => {
@@ -144,6 +207,13 @@ export default function App() {
     },
     [isDesktopShell],
   );
+
+  // Signature visuelle Portable USB : accent par défaut Ambre au premier lancement
+  useEffect(() => {
+    if (runtimeMode === 'portable') {
+      applyModeDefaults('portable');
+    }
+  }, [runtimeMode, applyModeDefaults]);
 
   // Verrouille le scroll global du body uniquement en coquille Desktop / Portable
   useEffect(() => {
@@ -158,7 +228,7 @@ export default function App() {
     };
   }, [isDesktopShell]);
 
-  // Raccourcis clavier globaux Desktop : Ctrl+K (palette) & Ctrl+1..4 (vues)
+  // Raccourcis clavier globaux Desktop / Portable : Ctrl+K (palette) & Ctrl+1..4 (vues)
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (!(event.ctrlKey || event.metaKey)) return;
@@ -171,12 +241,16 @@ export default function App() {
       if (isDesktopShell && !event.altKey && !event.shiftKey && VIEW_SHORTCUT_MAP[event.key]) {
         event.preventDefault();
         setCommandPaletteOpen(false);
-        setActiveView(VIEW_SHORTCUT_MAP[event.key]);
+        const nextView = VIEW_SHORTCUT_MAP[event.key];
+        if (nextView === 'settings' && isPortableShell) {
+          setSettingsTab('usb');
+        }
+        setActiveView(nextView);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isDesktopShell]);
+  }, [isDesktopShell, isPortableShell]);
 
   // Vérification automatique discrète des mises à jour au lancement (Desktop uniquement)
   useEffect(() => {
@@ -297,6 +371,9 @@ export default function App() {
       .then((info) => {
         if (cancelled || !info) return;
         setSystemInfo(info);
+        if (typeof info.ffmpegInstalled === 'boolean') {
+          setFfmpegInstalled(info.ffmpegInstalled);
+        }
         if (isTauriDesktop()) {
           setRuntimeMode('desktop');
         } else if (
@@ -305,6 +382,9 @@ export default function App() {
           info.mode === 'web-standalone'
         ) {
           setRuntimeMode(info.mode);
+          if (info.mode === 'portable') {
+            setSettingsTab('usb');
+          }
         }
       })
       .catch(() => {});
@@ -344,53 +424,89 @@ export default function App() {
   }, []);
 
   if (portableStopped) {
-    return (
-      <div
-        id="portable-safe-eject-screen"
-        className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-app)] px-4 py-12 text-[var(--text-primary)]"
-      >
-        <div className="sift-elevated w-full max-w-lg animate-sift-in rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-8 text-center">
-          <div className="mx-auto mb-5 flex items-center justify-center">
-            <SiftLogo size={56} />
-          </div>
-
-          <div className="mx-auto mb-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <Usb className="h-3.5 w-3.5" />
-            <span>{t('portable.badge')}</span>
-          </div>
-
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-            {t('portable.stoppedTitle')}
-          </h1>
-          <p className="mt-2.5 text-sm leading-relaxed text-[var(--text-secondary)]">
-            {t('portable.stoppedSubtitle')}
-          </p>
-
-          <ul className="mt-6 space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4 text-left text-xs font-medium text-[var(--text-secondary)]">
-            <li className="flex items-center gap-2.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-              <span>{t('portable.stoppedDbSaved')}</span>
-            </li>
-            <li className="flex items-center gap-2.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-              <span>{t('portable.stoppedTempPurged')}</span>
-            </li>
-            <li className="flex items-center gap-2.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-              <span>{t('portable.stoppedSafeEject')}</span>
-            </li>
-          </ul>
-
-          <p className="mt-6 text-xs text-[var(--text-muted)]">{t('portable.stoppedCloseTab')}</p>
-        </div>
-      </div>
-    );
+    return <PortableShutdownScreen />;
   }
+
+  const workspaceViews = (
+    <>
+      {activeView === 'converter' && (
+        <ConverterSection
+          shellMode="desktop"
+          apiOnline={apiOnline}
+          formatsRefreshKey={formatsRefreshKey}
+          onOpenEngines={() => setEnginesModalOpen(true)}
+          onRetryHealth={checkHealth}
+          onNotify={notify}
+          onConversionSuccess={handleConversionSuccess}
+          onConvertingChange={setIsConverting}
+          onCliFilesFocus={() => setActiveView('converter')}
+        />
+      )}
+
+      {activeView === 'automation' && (
+        <AutomationSection
+          shellMode="desktop"
+          formatsRefreshKey={formatsRefreshKey}
+          perfRefreshKey={perfRefreshKey}
+          pendingWorkflowRunId={pendingWorkflowRunId}
+          onPendingWorkflowRunHandled={() => setPendingWorkflowRunId(null)}
+          onNotify={notify}
+          onConversionSuccess={handleConversionSuccess}
+          onWatchCountChange={setActiveWatchCount}
+          onWorkflowsChange={setWorkflows}
+        />
+      )}
+
+      {activeView === 'history' && (
+        <HistorySection
+          shellMode="desktop"
+          refreshKey={historyRefreshKey}
+          onNotify={notify}
+        />
+      )}
+
+      {activeView === 'settings' && (
+        <SettingsView
+          runtimeMode={runtimeMode}
+          systemInfo={systemInfo}
+          ffmpegInstalled={ffmpegInstalled}
+          activeTab={settingsTab}
+          onTabChange={setSettingsTab}
+          updateState={updateState}
+          onCheckUpdates={() => handleCheckUpdates({ silent: false })}
+          onOpenEngines={() => setEnginesModalOpen(true)}
+          onHistoryCleared={() => setHistoryRefreshKey((prev) => prev + 1)}
+          onPerfChanged={() => setPerfRefreshKey((prev) => prev + 1)}
+          onRefreshSystemInfo={refreshSystemInfo}
+          onRequestPortableEject={handleRequestPortableEject}
+          shuttingDownPortable={portableShuttingDown}
+          onNotify={notify}
+        />
+      )}
+    </>
+  );
 
   return (
     <>
-      {isDesktopShell ? (
+      {isPortableShell ? (
+        <PortableShell
+          activeView={activeView}
+          onSelectView={setActiveView}
+          onOpenUsbSettings={openUsbSettings}
+          systemInfo={systemInfo}
+          apiOnline={apiOnline}
+          activeWatchCount={activeWatchCount}
+          converting={isConverting}
+          shuttingDown={portableShuttingDown}
+          ejectConfirmOpen={portableEjectConfirmOpen}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onRequestEject={handleRequestPortableEject}
+          onConfirmEject={executePortableShutdown}
+          onCancelEject={() => setPortableEjectConfirmOpen(false)}
+        >
+          {workspaceViews}
+        </PortableShell>
+      ) : isDesktopShell ? (
         <DesktopShell
           runtimeMode={runtimeMode}
           activeView={activeView}
@@ -403,57 +519,7 @@ export default function App() {
           onPortableShutdown={handlePortableShutdown}
           onNotify={notify}
         >
-          {activeView === 'converter' && (
-            <ConverterSection
-              shellMode="desktop"
-              apiOnline={apiOnline}
-              formatsRefreshKey={formatsRefreshKey}
-              onOpenEngines={() => setEnginesModalOpen(true)}
-              onRetryHealth={checkHealth}
-              onNotify={notify}
-              onConversionSuccess={handleConversionSuccess}
-              onConvertingChange={setIsConverting}
-              onCliFilesFocus={() => setActiveView('converter')}
-            />
-          )}
-
-          {activeView === 'automation' && (
-            <AutomationSection
-              shellMode="desktop"
-              formatsRefreshKey={formatsRefreshKey}
-              perfRefreshKey={perfRefreshKey}
-              pendingWorkflowRunId={pendingWorkflowRunId}
-              onPendingWorkflowRunHandled={() => setPendingWorkflowRunId(null)}
-              onNotify={notify}
-              onConversionSuccess={handleConversionSuccess}
-              onWatchCountChange={setActiveWatchCount}
-              onWorkflowsChange={setWorkflows}
-            />
-          )}
-
-          {activeView === 'history' && (
-            <HistorySection
-              shellMode="desktop"
-              refreshKey={historyRefreshKey}
-              onNotify={notify}
-            />
-          )}
-
-          {activeView === 'settings' && (
-            <SettingsView
-              runtimeMode={runtimeMode}
-              systemInfo={systemInfo}
-              ffmpegInstalled={ffmpegInstalled}
-              activeTab={settingsTab}
-              onTabChange={setSettingsTab}
-              updateState={updateState}
-              onCheckUpdates={() => handleCheckUpdates({ silent: false })}
-              onOpenEngines={() => setEnginesModalOpen(true)}
-              onHistoryCleared={() => setHistoryRefreshKey((prev) => prev + 1)}
-              onPerfChanged={() => setPerfRefreshKey((prev) => prev + 1)}
-              onNotify={notify}
-            />
-          )}
+          {workspaceViews}
         </DesktopShell>
       ) : (
         <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)]">
@@ -504,6 +570,7 @@ export default function App() {
         onOpenSettingsTab={openSettingsTab}
         onCheckUpdates={() => handleCheckUpdates({ silent: false })}
         onOpenEngines={() => setEnginesModalOpen(true)}
+        onPortableEject={handleRequestPortableEject}
         workflows={workflows}
         onRunWorkflow={handleRunWorkflowFromPalette}
         onPerfChanged={() => setPerfRefreshKey((prev) => prev + 1)}

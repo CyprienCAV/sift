@@ -33,8 +33,11 @@ jobs:
           npm ci
           npm test
 
-      - name: Install, lint & build frontend
+      - name: Install, lint & build frontend (standard, non-standalone)
         working-directory: frontend
+        env:
+          VITE_API_URL: ""
+          VITE_STANDALONE: ""
         run: |
           npm ci
           npm run lint
@@ -43,10 +46,21 @@ jobs:
       - name: Assemble Sift-Portable with embedded Node.js 24 (win-x64)
         run: node scripts/build-portable.mjs --with-node
 
-      - name: Verify archive structure & absence of residual SQLite files
+      - name: Verify Node 24, archive structure, transparent icon.ico & zero residual DB files
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $nodeVer = (& node -v).Trim()
+          if ($nodeVer -notmatch '^v24\.') {
+            throw "Expected runner Node.js 24.x, got '$nodeVer'"
+          }
+          $bundledNode = (Resolve-Path "dist-portable\Sift-Portable\runtime\node.exe").Path
+          $bundledVer = (& $bundledNode -v).Trim()
+          if ($bundledVer -notmatch '^v24\.') {
+            throw "Expected embedded runtime Node.js 24.x, got '$bundledVer'"
+          }
+          Write-Host "Node versions verified: runner=$nodeVer, embedded=$bundledVer"
+
           $zipPath = (Resolve-Path "dist-portable\Sift-Portable-win64.zip").Path
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
@@ -54,8 +68,10 @@ jobs:
             $entries = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
             $required = @(
               "Sift-Portable/runtime/node.exe",
+              "Sift-Portable/Lancer-Sift.vbs",
               "Sift-Portable/Lancer-Sift.bat",
-              "Sift-Portable/README-USB.txt",
+              "Sift-Portable/icon.ico",
+              "Sift-Portable/LISEZ-MOI.txt",
               "Sift-Portable/portable.flag",
               "Sift-Portable/frontend-dist/index.html",
               "Sift-Portable/backend/src/server.js"
@@ -69,9 +85,44 @@ jobs:
             if ($dbEntries) {
               throw "Residual SQLite database file(s) found inside ZIP: $($dbEntries -join ', ')"
             }
+            $standaloneAssets = $entries | Where-Object { $_ -match 'frontend-dist/.*standaloneApi' }
+            if ($standaloneAssets) {
+              throw "Unexpected VITE_STANDALONE bundle found inside portable frontend-dist: $($standaloneAssets -join ', ')"
+            }
             Write-Host "Archive verified cleanly ($($entries.Count) entries, 0 residual .db files)."
           } finally {
             $zip.Dispose()
+          }
+
+          # Verify transparent icon.ico corners using backend's Jimp dependency
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            import { createRequire } from 'node:module';
+            const req = createRequire(process.cwd() + '/backend/package.json');
+            const { Jimp } = req('jimp');
+            const ico = fs.readFileSync('dist-portable/Sift-Portable/icon.ico');
+            if (ico.readUInt16LE(0) !== 0 || ico.readUInt16LE(2) !== 1) throw new Error('Invalid ICO header');
+            const count = ico.readUInt16LE(4);
+            if (count < 1) throw new Error('ICO has no embedded frames');
+            for (let i = 0; i < count; i++) {
+              const base = 6 + i * 16;
+              const len = ico.readUInt32LE(base + 8);
+              const off = ico.readUInt32LE(base + 12);
+              const png = ico.subarray(off, off + len);
+              const img = await Jimp.read(png);
+              const { width, height, data } = img.bitmap;
+              for (const [cx, cy] of [[0,0],[width-1,0],[0,height-1],[width-1,height-1]]) {
+                const alpha = data[(cy * width + cx) * 4 + 3];
+                if (alpha !== 0) throw new Error('Opaque corner in icon.ico frame ' + width + 'x' + height + ' at ' + cx + ',' + cy + ': alpha=' + alpha);
+              }
+            }
+            console.log('icon.ico transparency OK (' + count + ' frames checked).');
+          "
+
+          # Verify portable frontend-dist is the standard build (no GitHub Pages /sift/ base path)
+          $indexHtml = Get-Content -Raw "dist-portable\Sift-Portable\frontend-dist\index.html"
+          if ($indexHtml -match '/sift/assets/') {
+            throw "Unexpected VITE_BASE_PATH=/sift/ found in portable frontend-dist/index.html"
           }
 
       - name: Smoke-test embedded Windows portable server
@@ -117,7 +168,7 @@ jobs:
               throw "GET / returned status $($spaResp.StatusCode)"
             }
 
-            # Verify /api/system/info reports portable mode
+            # Verify /api/system/info reports enriched portable mode metadata
             $infoResp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/api/system/info" -UseBasicParsing -TimeoutSec 5
             if ($infoResp.StatusCode -ne 200) {
               throw "GET /api/system/info returned status $($infoResp.StatusCode)"
@@ -126,7 +177,16 @@ jobs:
             if ($info.mode -ne "portable") {
               throw "Expected mode='portable' from /api/system/info, got '$($info.mode)'"
             }
-            Write-Host "System info OK: mode=$($info.mode), version=$($info.version), port=$($info.port)"
+            if ($info.dataDirLabel -ne "./data") {
+              throw "Expected dataDirLabel='./data', got '$($info.dataDirLabel)'"
+            }
+            if ($info.tempDirMode -ne "host_temp") {
+              throw "Expected tempDirMode='host_temp', got '$($info.tempDirMode)'"
+            }
+            if ($null -eq $info.freeDiskBytes -or $null -eq $info.totalDiskBytes) {
+              throw "Expected freeDiskBytes and totalDiskBytes from fs.statfs"
+            }
+            Write-Host "System info OK: mode=$($info.mode), dataDirLabel=$($info.dataDirLabel), tempDirMode=$($info.tempDirMode), ffmpeg=$($info.ffmpegInstalled), free=$($info.freeDiskBytes)"
 
             # Verify /api/engines responds 200 and exposes ffmpeg entry
             $enginesResp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/api/engines" -UseBasicParsing -TimeoutSec 5

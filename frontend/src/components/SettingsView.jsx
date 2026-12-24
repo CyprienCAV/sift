@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   AppWindow,
   Bell,
   Check,
@@ -11,6 +12,7 @@ import {
   FolderOutput,
   Gauge,
   Globe,
+  HardDrive,
   Info,
   Layers,
   Leaf,
@@ -26,10 +28,12 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Upload,
+  Usb,
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
@@ -45,14 +49,23 @@ import {
   setAutostartEnabled,
   setContextMenuEnabled,
 } from '../utils/desktopBridge.js';
+import { LOW_DISK_THRESHOLD_BYTES, formatDiskBytes } from './PortableShell.jsx';
 import SiftLogo from './SiftLogo.jsx';
 import ToggleSwitch from './ToggleSwitch.jsx';
 
-const TABS = [
+const DESKTOP_TABS = [
   { id: 'appearance', icon: Palette },
   { id: 'general', icon: Sliders },
   { id: 'performance', icon: Cpu },
   { id: 'windows', icon: Monitor },
+  { id: 'about', icon: Info },
+];
+
+const PORTABLE_TABS = [
+  { id: 'usb', icon: Usb },
+  { id: 'appearance', icon: Palette },
+  { id: 'general', icon: Sliders },
+  { id: 'performance', icon: Cpu },
   { id: 'about', icon: Info },
 ];
 
@@ -218,12 +231,16 @@ export default function SettingsView({
   onOpenEngines,
   onHistoryCleared,
   onPerfChanged,
+  onRefreshSystemInfo,
+  onRequestPortableEject,
+  shuttingDownPortable = false,
   onNotify,
 }) {
   const { lang, setLang, t } = useLanguage();
   const {
     preferences,
     isCompact,
+    updatePreferences,
     setThemeMode,
     setAccent,
     setDensity,
@@ -240,8 +257,13 @@ export default function SettingsView({
     resetPreferences,
   } = usePreferences();
 
-  const [internalTab, setInternalTab] = useState('appearance');
-  const activeTab = controlledTab || internalTab;
+  const isPortable = runtimeMode === 'portable';
+  const visibleTabs = isPortable ? PORTABLE_TABS : DESKTOP_TABS;
+  const fallbackTab = isPortable ? 'usb' : 'appearance';
+
+  const [internalTab, setInternalTab] = useState(fallbackTab);
+  const rawTab = controlledTab || internalTab;
+  const activeTab = visibleTabs.some((tab) => tab.id === rawTab) ? rawTab : fallbackTab;
   const setActiveTab = (nextTab) => {
     setInternalTab(nextTab);
     onTabChange?.(nextTab);
@@ -257,9 +279,12 @@ export default function SettingsView({
 
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [exportingHistory, setExportingHistory] = useState(false);
+  const [refreshingDisk, setRefreshingDisk] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const importInputRef = useRef(null);
 
-  const desktopNative = isTauriDesktop();
-  const tauriRuntime = hasTauriRuntime();
+  const desktopNative = runtimeMode === 'desktop' && isTauriDesktop();
+  const tauriRuntime = runtimeMode === 'desktop' && hasTauriRuntime();
   const [contextMenu, setContextMenu] = useState({
     loading: desktopNative,
     supported: false,
@@ -523,9 +548,154 @@ export default function SettingsView({
     }
   };
 
+  const handleRefreshDisk = async () => {
+    if (refreshingDisk || !onRefreshSystemInfo) return;
+    setRefreshingDisk(true);
+    try {
+      await onRefreshSystemInfo();
+    } finally {
+      setRefreshingDisk(false);
+    }
+  };
+
+  const handleExportBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const presets = await api.getPresets();
+      const safePresets = Array.isArray(presets)
+        ? presets.map((p) => ({
+            name: p.name,
+            target_format: p.target_format,
+            quality: p.quality,
+            as_zip: Boolean(p.as_zip),
+            description: p.description || '',
+          }))
+        : [];
+
+      const payload = {
+        app: 'Sift',
+        edition: 'portable',
+        exportedAt: new Date().toISOString(),
+        preferences: {
+          themeMode: preferences.themeMode,
+          accent: preferences.accent,
+          density: preferences.density,
+          animations: preferences.animations,
+          defaultQuality: preferences.defaultQuality,
+          lang,
+        },
+        presets: safePresets,
+      };
+
+      downloadBlob(
+        new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }),
+        `sift-portable-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      );
+      onNotify?.({
+        type: 'success',
+        message: t('portable.exportSuccessToast', { count: safePresets.length }),
+      });
+    } catch (err) {
+      onNotify?.({ type: 'error', message: err?.message || String(err) });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportBackup = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || backupBusy) return;
+
+    setBackupBusy(true);
+    try {
+      const rawText = await file.text();
+      const parsed = JSON.parse(rawText);
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error(t('portable.importErrorToast'));
+      }
+
+      if (parsed.preferences && typeof parsed.preferences === 'object') {
+        const nextPrefs = {};
+        for (const key of ['themeMode', 'accent', 'density', 'animations', 'defaultQuality']) {
+          if (parsed.preferences[key] !== undefined) {
+            nextPrefs[key] = parsed.preferences[key];
+          }
+        }
+        if (Object.keys(nextPrefs).length > 0) {
+          updatePreferences(nextPrefs);
+        }
+        if (parsed.preferences.lang === 'fr' || parsed.preferences.lang === 'en') {
+          setLang(parsed.preferences.lang);
+        }
+      }
+
+      let added = 0;
+      let skipped = 0;
+      if (Array.isArray(parsed.presets) && parsed.presets.length > 0) {
+        const existing = await api.getPresets();
+        const existingNames = new Set(
+          (Array.isArray(existing) ? existing : []).map((p) => String(p.name || '').trim().toLowerCase()),
+        );
+
+        for (const item of parsed.presets) {
+          const cleanName = typeof item?.name === 'string' ? item.name.trim() : '';
+          if (!cleanName || !item?.target_format) {
+            skipped += 1;
+            continue;
+          }
+          if (existingNames.has(cleanName.toLowerCase())) {
+            skipped += 1;
+            continue;
+          }
+          try {
+            await api.createPreset({
+              name: cleanName,
+              target_format: item.target_format,
+              quality: item.quality ?? 80,
+              as_zip: Boolean(item.as_zip),
+              description: typeof item.description === 'string' ? item.description : '',
+            });
+            existingNames.add(cleanName.toLowerCase());
+            added += 1;
+          } catch {
+            skipped += 1;
+          }
+        }
+      }
+
+      onNotify?.({
+        type: 'success',
+        message:
+          skipped > 0
+            ? t('portable.importSuccessSkippedToast', { added, skipped })
+            : t('portable.importSuccessToast', { added }),
+      });
+    } catch {
+      onNotify?.({ type: 'error', message: t('portable.importErrorToast') });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
   const updateResult = updateState?.result || null;
   const checkingUpdates = Boolean(updateState?.checking);
   const currentVersion = systemInfo?.version || '3.0.0';
+
+  const freeDiskBytes =
+    typeof systemInfo?.freeDiskBytes === 'number' && Number.isFinite(systemInfo.freeDiskBytes)
+      ? systemInfo.freeDiskBytes
+      : null;
+  const totalDiskBytes =
+    typeof systemInfo?.totalDiskBytes === 'number' && Number.isFinite(systemInfo.totalDiskBytes)
+      ? systemInfo.totalDiskBytes
+      : null;
+  const usedPercent =
+    freeDiskBytes !== null && totalDiskBytes !== null && totalDiskBytes > 0
+      ? Math.min(100, Math.max(0, Math.round(((totalDiskBytes - freeDiskBytes) / totalDiskBytes) * 100)))
+      : null;
+  const isLowDisk = freeDiskBytes !== null && freeDiskBytes < LOW_DISK_THRESHOLD_BYTES;
 
   return (
     <section
@@ -538,9 +708,11 @@ export default function SettingsView({
       <div className="mx-auto w-full max-w-4xl shrink-0 space-y-3.5 border-b border-[var(--border-subtle)] pb-4">
         <div>
           <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-            {t('settings.title')}
+            {isPortable ? t('portable.storageTabTitle') : t('settings.title')}
           </h2>
-          <p className="text-xs text-[var(--text-muted)]">{t('settings.subtitle')}</p>
+          <p className="text-xs text-[var(--text-muted)]">
+            {isPortable ? t('portable.storageTabSubtitle') : t('settings.subtitle')}
+          </p>
         </div>
 
         <div
@@ -548,7 +720,7 @@ export default function SettingsView({
           role="tablist"
           className="sift-inset-highlight grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1 sm:flex sm:items-center"
         >
-          {TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
@@ -601,6 +773,252 @@ export default function SettingsView({
               transition={{ duration: 0.16 }}
               className="space-y-4"
             >
+              {/* ONGLET USB : CLÉ USB & STOCKAGE (Portable uniquement) */}
+              {isPortable && activeTab === 'usb' && (
+                <>
+                  {/* Espace disque libre sur la clé USB */}
+                  <div
+                    id="settings-usb-disk-card"
+                    className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          <HardDrive className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                            {t('portable.diskTitle')}
+                          </h3>
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            {freeDiskBytes !== null && totalDiskBytes !== null
+                              ? t('portable.diskUsedOfTotal', {
+                                  free: formatDiskBytes(freeDiskBytes, lang),
+                                  total: formatDiskBytes(totalDiskBytes, lang),
+                                })
+                              : t('portable.diskUnavailable')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        id="settings-usb-refresh-disk-btn"
+                        type="button"
+                        disabled={refreshingDisk}
+                        onClick={handleRefreshDisk}
+                        className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${refreshingDisk ? 'animate-spin' : ''}`}
+                        />
+                        <span>{t('portable.diskRefresh')}</span>
+                      </button>
+                    </div>
+
+                    {usedPercent !== null && (
+                      <div className="mt-4 space-y-2">
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${usedPercent}%`,
+                              background: isLowDisk
+                                ? 'linear-gradient(90deg, #f59e0b, #ef4444)'
+                                : 'linear-gradient(90deg, var(--accent-deep), var(--accent))',
+                            }}
+                          />
+                        </div>
+                        {isLowDisk && (
+                          <p className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-300">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            <span>{t('portable.diskLowWarning')}</span>
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Emplacements ./data & %TEMP% */}
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      {t('portable.pathsTitle')}
+                    </h3>
+                    <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[var(--text-primary)]">
+                            {t('portable.dataDirTitle')}
+                          </span>
+                          <span
+                            className="rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold"
+                            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                          >
+                            {systemInfo?.dataDirLabel || './data'}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                          {t('portable.dataDirHostDesc', {
+                            label: systemInfo?.dataDirLabel || './data',
+                          })}
+                        </p>
+                        {systemInfo?.dataDir && (
+                          <p
+                            className="mt-2 truncate font-mono text-[10px] text-[var(--text-secondary)]"
+                            title={systemInfo.dataDir}
+                          >
+                            {systemInfo.dataDir}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[var(--text-primary)]">
+                            {t('portable.tempDirTitle')}
+                          </span>
+                          <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                            {systemInfo?.tempDirMode === 'host_temp'
+                              ? t('portable.tempBadgeHost')
+                              : t('portable.tempBadgeLocal')}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                          {systemInfo?.tempDirMode === 'host_temp'
+                            ? t('portable.tempDirHostDesc')
+                            : t('portable.tempDirLocalDesc')}
+                        </p>
+                        {systemInfo?.tempDir && (
+                          <p
+                            className="mt-2 truncate font-mono text-[10px] text-[var(--text-secondary)]"
+                            title={systemInfo.tempDir}
+                          >
+                            {systemInfo.tempDir}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Module FFmpeg (/engines) */}
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          <Film className="h-5 w-5" />
+                        </div>
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                              {t('portable.ffmpegTitle')}
+                            </h3>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                ffmpegInstalled
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                                  : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {ffmpegInstalled
+                                ? t('engines.statusActive')
+                                : t('engines.statusNotInstalled')}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            {t('portable.ffmpegPortableDesc')}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        id="settings-usb-manage-ffmpeg-btn"
+                        type="button"
+                        onClick={onOpenEngines}
+                        className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+                      >
+                        <Cpu className="h-3.5 w-3.5" />
+                        <span>{t('settings.manageEnginesBtn')}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Export / Import JSON des presets & réglages */}
+                  <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-[220px] flex-1">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                          {t('portable.backupTitle')}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          {t('portable.backupDesc')}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          ref={importInputRef}
+                          type="file"
+                          accept="application/json,.json"
+                          className="hidden"
+                          onChange={handleImportBackup}
+                        />
+                        <button
+                          id="settings-usb-export-json-btn"
+                          type="button"
+                          disabled={backupBusy}
+                          onClick={handleExportBackup}
+                          className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-60"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>{t('portable.exportJsonBtn')}</span>
+                        </button>
+                        <button
+                          id="settings-usb-import-json-btn"
+                          type="button"
+                          disabled={backupBusy}
+                          onClick={() => importInputRef.current?.click()}
+                          className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-60"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>{t('portable.importJsonBtn')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Arrêt sécurisé pour éjection de la clé USB */}
+                  <div className="sift-elevated rounded-2xl border border-red-500/20 bg-[var(--bg-panel)] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-[220px] flex-1">
+                        <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                          {t('portable.ejectCardTitle')}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          {t('portable.ejectCardDesc')}
+                        </p>
+                      </div>
+                      <button
+                        id="settings-usb-eject-btn"
+                        type="button"
+                        disabled={shuttingDownPortable}
+                        onClick={() => onRequestPortableEject?.()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                      >
+                        {shuttingDownPortable ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Power className="h-3.5 w-3.5" />
+                        )}
+                        <span>{t('portable.ejectCardBtn')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+
               {/* ONGLET 1 : APPARENCE */}
               {activeTab === 'appearance' && (
                 <>
@@ -1144,7 +1562,7 @@ export default function SettingsView({
                     <button
                       type="button"
                       onClick={() => {
-                        resetPreferences();
+                        resetPreferences(runtimeMode);
                         onNotify?.({ type: 'info', message: t('settings.resetPrefsToast') });
                       }}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]"
@@ -1318,7 +1736,7 @@ export default function SettingsView({
               )}
 
               {/* ONGLET 4 : INTÉGRATION WINDOWS */}
-              {activeTab === 'windows' && (
+              {runtimeMode === 'desktop' && activeTab === 'windows' && (
                 <>
                   {/* Démarrage automatique avec Windows + option démarrer réduit */}
                   <div
@@ -1522,126 +1940,135 @@ export default function SettingsView({
                     </div>
                   </div>
 
-                  {/* Bloc Mises à jour sobre (GitHub Releases) */}
-                  <div
-                    id="settings-updates-card"
-                    className="sift-elevated space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                            {t('settings.updatesTitle')}
-                          </h3>
-                          <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
-                            {t('settings.updatesCurrentVersion')} v{currentVersion}
+                  {/* Bloc Mises à jour sobre (GitHub Releases — Desktop uniquement) */}
+                  {runtimeMode === 'desktop' ? (
+                    <div
+                      id="settings-updates-card"
+                      className="sift-elevated space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                              {t('settings.updatesTitle')}
+                            </h3>
+                            <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
+                              {t('settings.updatesCurrentVersion')} v{currentVersion}
+                            </span>
+                            {updateResult?.status === 'up_to_date' && (
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                                {t('settings.updatesUpToDateBadge')}
+                              </span>
+                            )}
+                            {updateResult?.status === 'update_available' && (
+                              <span
+                                className="rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold"
+                                style={{
+                                  backgroundColor: 'var(--accent-soft)',
+                                  color: 'var(--accent)',
+                                }}
+                              >
+                                {t('settings.updatesAvailableBadge', {
+                                  version: updateResult.latestVersion,
+                                })}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                            {t('settings.updatesDesc')}
+                          </p>
+                        </div>
+
+                        <button
+                          id="settings-check-updates-btn"
+                          type="button"
+                          disabled={checkingUpdates}
+                          onClick={() => onCheckUpdates?.()}
+                          className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 ${checkingUpdates ? 'animate-spin' : ''}`}
+                          />
+                          <span>
+                            {checkingUpdates
+                              ? t('settings.updatesChecking')
+                              : t('settings.updatesCheckButton')}
                           </span>
-                          {updateResult?.status === 'up_to_date' && (
-                            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-                              {t('settings.updatesUpToDateBadge')}
-                            </span>
-                          )}
-                          {updateResult?.status === 'update_available' && (
-                            <span
-                              className="rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold"
-                              style={{
-                                backgroundColor: 'var(--accent-soft)',
-                                color: 'var(--accent)',
-                              }}
+                        </button>
+                      </div>
+
+                      {updateResult?.status === 'update_available' && (
+                        <div
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-ring)] p-3.5"
+                          style={{ backgroundColor: 'var(--accent-soft)' }}
+                        >
+                          <p className="text-xs font-semibold text-[var(--text-primary)]">
+                            {t('settings.updatesAvailableTitle', {
+                              version: updateResult.latestVersion,
+                            })}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={updateResult.downloadUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="sift-btn-accent inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
                             >
-                              {t('settings.updatesAvailableBadge', {
-                                version: updateResult.latestVersion,
-                              })}
-                            </span>
-                          )}
+                              <Download className="h-3.5 w-3.5" />
+                              <span>{t('settings.updatesDownloadSetup')}</span>
+                            </a>
+                            <a
+                              href={updateResult.releaseUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="sift-btn-secondary inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                            >
+                              <span>{t('settings.updatesViewRelease')}</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
                         </div>
-                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                          {t('settings.updatesDesc')}
-                        </p>
-                      </div>
+                      )}
 
-                      <button
-                        id="settings-check-updates-btn"
-                        type="button"
-                        disabled={checkingUpdates}
-                        onClick={() => onCheckUpdates?.()}
-                        className="sift-btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-60"
-                      >
-                        <RefreshCw
-                          className={`h-3.5 w-3.5 ${checkingUpdates ? 'animate-spin' : ''}`}
+                      {updateResult?.status === 'up_to_date' && (
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>{t('settings.updatesUpToDate')}</span>
+                        </p>
+                      )}
+
+                      {updateResult?.status === 'error' && (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          {t('settings.updatesOffline')}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
+                        <div>
+                          <p className="text-xs font-semibold text-[var(--text-primary)]">
+                            {t('settings.updatesAutoLabel')}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-muted)]">
+                            {t('settings.updatesAutoDesc')}
+                          </p>
+                        </div>
+                        <ToggleSwitch
+                          id="settings-auto-updates-toggle"
+                          size="sm"
+                          checked={Boolean(preferences.autoCheckUpdates)}
+                          ariaLabel={t('settings.updatesAutoLabel')}
+                          onChange={setAutoCheckUpdates}
                         />
-                        <span>
-                          {checkingUpdates
-                            ? t('settings.updatesChecking')
-                            : t('settings.updatesCheckButton')}
-                        </span>
-                      </button>
-                    </div>
-
-                    {updateResult?.status === 'update_available' && (
-                      <div
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-ring)] p-3.5"
-                        style={{ backgroundColor: 'var(--accent-soft)' }}
-                      >
-                        <p className="text-xs font-semibold text-[var(--text-primary)]">
-                          {t('settings.updatesAvailableTitle', {
-                            version: updateResult.latestVersion,
-                          })}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <a
-                            href={updateResult.downloadUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="sift-btn-accent inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            <span>{t('settings.updatesDownloadSetup')}</span>
-                          </a>
-                          <a
-                            href={updateResult.releaseUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="sift-btn-secondary inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
-                          >
-                            <span>{t('settings.updatesViewRelease')}</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
                       </div>
-                    )}
-
-                    {updateResult?.status === 'up_to_date' && (
-                      <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>{t('settings.updatesUpToDate')}</span>
-                      </p>
-                    )}
-
-                    {updateResult?.status === 'error' && (
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {t('settings.updatesOffline')}
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
-                      <div>
-                        <p className="text-xs font-semibold text-[var(--text-primary)]">
-                          {t('settings.updatesAutoLabel')}
-                        </p>
-                        <p className="text-[11px] text-[var(--text-muted)]">
-                          {t('settings.updatesAutoDesc')}
-                        </p>
-                      </div>
-                      <ToggleSwitch
-                        id="settings-auto-updates-toggle"
-                        size="sm"
-                        checked={Boolean(preferences.autoCheckUpdates)}
-                        ariaLabel={t('settings.updatesAutoLabel')}
-                        onChange={setAutoCheckUpdates}
-                      />
                     </div>
-                  </div>
+                  ) : (
+                    <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
+                      <p className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                        <Usb className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                        <span>{t('portable.aboutNote')}</span>
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
             </motion.div>

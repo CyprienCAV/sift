@@ -309,6 +309,11 @@ export function recordWatchLog({
 
 export function closeDatabase() {
   if (dbInstance) {
+    try {
+      dbInstance.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // Ignore checkpoint errors (e.g., read-only or in-memory databases)
+    }
     dbInstance.close();
     dbInstance = null;
   }

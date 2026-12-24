@@ -4,6 +4,7 @@ import {
   FolderOpen,
   FolderOutput,
   Gauge,
+  HardDrive,
   History,
   Layers,
   Leaf,
@@ -16,6 +17,7 @@ import {
   Search,
   Settings,
   Sun,
+  Usb,
   Workflow,
   Zap,
 } from 'lucide-react';
@@ -47,6 +49,7 @@ export default function CommandPalette({
   onOpenSettingsTab,
   onCheckUpdates,
   onOpenEngines,
+  onPortableEject,
   workflows = [],
   onRunWorkflow,
   onPerfChanged,
@@ -109,9 +112,22 @@ export default function CommandPalette({
           label: t('shell.nav.settings'),
           keywords: 'reglages settings parametres theme langue accent ctrl+4',
           icon: Settings,
-          shortcut: 'Ctrl+4',
+          shortcut: runtimeMode === 'portable' ? undefined : 'Ctrl+4',
           run: () => onSelectView?.('settings'),
         },
+        ...(runtimeMode === 'portable'
+          ? [
+              {
+                id: 'nav-usb-storage',
+                group: t('palette.groups.navigation'),
+                label: t('palette.openUsbStorage'),
+                keywords: 'usb cle stockage backup export import ffmpeg espace libre ctrl+4',
+                icon: HardDrive,
+                shortcut: 'Ctrl+4',
+                run: () => onOpenSettingsTab?.('usb'),
+              },
+            ]
+          : []),
         {
           id: 'action-open-files',
           group: t('palette.groups.tools'),
@@ -315,7 +331,18 @@ export default function CommandPalette({
       );
     }
 
-    if (isTauriDesktop()) {
+    if (runtimeMode === 'portable') {
+      items.push({
+        id: 'tool-portable-eject',
+        group: t('palette.groups.tools'),
+        label: t('palette.ejectUsb'),
+        keywords: 'quitter ejecter arreter cle usb eject shutdown stop power',
+        icon: Usb,
+        run: () => onPortableEject?.(),
+      });
+    }
+
+    if (runtimeMode === 'desktop' && isTauriDesktop()) {
       items.push({
         id: 'tool-toggle-context-menu',
         group: t('palette.groups.tools'),
@@ -371,6 +398,7 @@ export default function CommandPalette({
     onOpenSettingsTab,
     onCheckUpdates,
     onOpenEngines,
+    onPortableEject,
     onRunWorkflow,
     onPerfChanged,
     onNotify,

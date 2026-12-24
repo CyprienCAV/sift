@@ -42,17 +42,70 @@ function runCommand(command, args, { cwd, env } = {}) {
   });
 }
 
+function buildLauncherVbs() {
+  const lines = [
+    "' Sift Portable (USB) — Silent Windows Launcher (no permanent console window)",
+    'Option Explicit',
+    'Dim fso, shell, env, rootDir, nodeBin, serverJs, tempRoot, cmd',
+    'Set fso = CreateObject("Scripting.FileSystemObject")',
+    'Set shell = CreateObject("WScript.Shell")',
+    'rootDir = fso.GetParentFolderName(WScript.ScriptFullName)',
+    'shell.CurrentDirectory = rootDir',
+    '',
+    'nodeBin = ""',
+    'If fso.FileExists(rootDir & "\\runtime\\node.exe") Then',
+    '  nodeBin = rootDir & "\\runtime\\node.exe"',
+    'Else',
+    '  If shell.Run("cmd.exe /c where node >nul 2>&1", 0, True) = 0 Then',
+    '    nodeBin = "node"',
+    '  End If',
+    'End If',
+    '',
+    'If nodeBin = "" Then',
+    '  MsgBox "Aucun moteur Node.js n\'a ete trouve." & vbCrLf & _',
+    '         "Placez node.exe dans le dossier runtime\\ ou installez Node.js 24+." & vbCrLf & vbCrLf & _',
+    '         "No Node.js runtime found. Place node.exe in runtime\\ or install Node.js 24+.", _',
+    '         16, "Sift Portable"',
+    '  WScript.Quit 1',
+    'End If',
+    '',
+    'serverJs = rootDir & "\\backend\\src\\server.js"',
+    'tempRoot = shell.ExpandEnvironmentStrings("%TEMP%") & "\\sift-work"',
+    '',
+    'Set env = shell.Environment("PROCESS")',
+    'env("SIFT_PORTABLE") = "1"',
+    'env("SIFT_PORTABLE_ROOT") = rootDir',
+    'env("SIFT_TEMP_ROOT") = tempRoot',
+    'env("SIFT_APP_WINDOW") = "1"',
+    '',
+    'cmd = """" & nodeBin & """ """ & serverJs & """ --open --app-window"',
+    'shell.Run cmd, 0, False',
+    '',
+  ];
+  return lines.join('\r\n');
+}
+
 function buildLauncherBat() {
   const lines = [
     '@echo off',
     'chcp 65001 >nul',
     'setlocal',
     '',
-    'cd /d "%~dp0"',
+    'set "ROOT=%~dp0"',
+    'if "%ROOT:~-1%"=="\\" set "ROOT=%ROOT:~0,-1%"',
+    '',
+    'if exist "%ROOT%\\Lancer-Sift.vbs" (',
+    '    where wscript.exe >nul 2>&1',
+    '    if %errorlevel%==0 (',
+    '        start "" wscript.exe //nologo "%ROOT%\\Lancer-Sift.vbs"',
+    '        endlocal',
+    '        exit /b 0',
+    '    )',
+    ')',
     '',
     'set "NODE_BIN="',
-    'if exist "%~dp0runtime\\node.exe" (',
-    '    set "NODE_BIN=%~dp0runtime\\node.exe"',
+    'if exist "%ROOT%\\runtime\\node.exe" (',
+    '    set "NODE_BIN=%ROOT%\\runtime\\node.exe"',
     ') else (',
     '    where node >nul 2>&1',
     '    if %errorlevel%==0 (',
@@ -63,21 +116,26 @@ function buildLauncherBat() {
     'if "%NODE_BIN%"=="" (',
     '    echo.',
     '    echo [Sift Portable] Aucun runtime Node.js n\'a ete trouve.',
-    '    echo Placez node.exe dans le dossier "runtime\\" ou installez Node.js 22.5+ sur cet ordinateur.',
+    '    echo Placez node.exe dans "runtime\\" ou installez Node.js 24+.',
+    '    echo No Node.js runtime found. Place node.exe in "runtime\\" or install Node.js 24+.',
     '    echo.',
     '    pause',
     '    exit /b 1',
     ')',
     '',
     'set "SIFT_PORTABLE=1"',
-    'echo Demarrage de Sift Portable...',
-    '"%NODE_BIN%" "%~dp0backend\\src\\server.js" --open',
-    'if errorlevel 1 (',
-    '    echo.',
-    '    echo [Sift Portable] Le serveur s\'est arrete avec une erreur.',
-    '    pause',
+    'set "SIFT_PORTABLE_ROOT=%ROOT%"',
+    'set "SIFT_TEMP_ROOT=%TEMP%\\sift-work"',
+    'set "SIFT_APP_WINDOW=1"',
+    '',
+    'where powershell.exe >nul 2>&1',
+    'if %errorlevel%==0 (',
+    '    powershell.exe -NoProfile -WindowStyle Hidden -Command "Start-Process -WindowStyle Hidden -WorkingDirectory $env:SIFT_PORTABLE_ROOT -FilePath $env:NODE_BIN -ArgumentList @((Join-Path $env:SIFT_PORTABLE_ROOT \'backend\\src\\server.js\'), \'--open\', \'--app-window\')"',
+    ') else (',
+    '    start "" /B "%NODE_BIN%" "%ROOT%\\backend\\src\\server.js" --open --app-window',
     ')',
     'endlocal',
+    'exit /b 0',
     '',
   ];
   return lines.join('\r\n');
@@ -86,37 +144,48 @@ function buildLauncherBat() {
 function buildReadmeUsbTxt() {
   const lines = [
     '============================================================',
-    '  SIFT PORTABLE v2.0 — Edition Cle USB (100 % hors-ligne)',
+    '  SIFT PORTABLE (USB) — Outil de poche hors-ligne (FR / EN)',
     '============================================================',
     '',
-    'DEMARRAGE RAPIDE (Windows — zero installation) :',
-    '  1. Decompressez et copiez tout le dossier "Sift-Portable" sur votre cle USB.',
-    '  2. Double-cliquez sur "Lancer-Sift.bat" (embarque runtime\\node.exe).',
-    '  3. Votre navigateur s\'ouvre automatiquement sur Sift.',
-    '     (Si le port 3001 est deja occupe, Sift choisit automatiquement',
-    '      un port libre entre 3001 et 3020.)',
+    '[FR] DEMARRAGE RAPIDE (Windows — zero installation)',
+    '  1. Copiez tout le dossier "Sift-Portable" sur votre cle USB.',
+    '  2. Double-cliquez sur "Lancer-Sift.vbs" (ou "Lancer-Sift.bat").',
+    '     Aucune fenetre de console ne reste ouverte.',
+    '  3. Sift s\'ouvre dans une fenetre dediee (Edge/Chrome) ou dans',
+    '     votre navigateur par defaut.',
     '',
-    'MOTEURS MODULAIRES (/engines) — AUDIO & VIDEO (FFmpeg) :',
-    '  - Par defaut, Sift Portable reste ultra-leger pour les images,',
-    '    documents, PDF et donnees (JSON, CSV, YAML, XML, XLSX).',
-    '  - Pour debloquer l\'Audio et la Video (MP4, WebM, MOV, MKV, AVI,',
-    '    GIF anime, MP3, WAV, OGG, FLAC, M4A), cliquez sur le bouton',
-    '    "Moteurs" dans la barre de navigation puis "Installer FFmpeg (1 clic)".',
-    '  - Le binaire statique FFmpeg est stocke localement dans : engines\\ffmpeg\\',
-    '    et peut etre desinstalle a tout moment pour liberer de l\'espace sur la cle.',
+    '[FR] STOCKAGE & AUDIO / VIDEO',
+    '  - Vos presets, reglages et historique sont enregistres dans : ./data',
+    '  - Les fichiers temporaires passent par %TEMP%\\sift-work (PC hote)',
+    '    pour preserver la memoire flash de la cle USB.',
+    '  - Module Audio & Video (FFmpeg) : activable a la demande dans',
+    '    l\'onglet "Cle USB" -> "Gerer FFmpeg" (stocke dans ./engines).',
     '',
-    'STOCKAGE & RESPECT DE VOTRE CLE USB :',
-    '  - Vos presets, fiches contact et historique sont sauvegardes',
-    '    sur la cle USB dans : data\\app.db',
-    '  - Les fichiers temporaires de conversion sont ecrits dans le',
-    '    dossier temporaire du PC hote (%TEMP%\\sift-work) afin de',
-    '    preserver la memoire flash de la cle et accelerer les conversions.',
+    '[FR] EJECTION SECURISEE',
+    '  - Avant de retirer votre cle USB, cliquez sur "Ejecter USB"',
+    '    en haut a droite (ou Ctrl+K -> "Quitter & ejecter (USB)").',
+    '  - Attendez l\'ecran vert de confirmation avant de debrancher.',
     '',
-    'EJECTION SECURISEE :',
-    '  - Avant de retirer votre cle USB, cliquez sur le bouton',
-    '    "Quitter (USB)" dans la barre de navigation de Sift.',
-    '  - Sift ferme proprement la base SQLite, purge %TEMP%\\sift-work',
-    '    et affiche un ecran confirmant que la cle peut etre ejectee.',
+    '------------------------------------------------------------',
+    '',
+    '[EN] QUICK START (Windows — zero install)',
+    '  1. Copy the entire "Sift-Portable" folder to your USB drive.',
+    '  2. Double-click "Lancer-Sift.vbs" (or "Lancer-Sift.bat").',
+    '     No permanent black console window stays open.',
+    '  3. Sift opens in a dedicated app window (Edge/Chrome) or your',
+    '     default web browser.',
+    '',
+    '[EN] STORAGE & AUDIO / VIDEO',
+    '  - Presets, settings, and history are saved inside: ./data',
+    '  - Temporary working files use %TEMP%\\sift-work on the host PC',
+    '    to reduce wear on your USB flash drive.',
+    '  - Audio & Video (FFmpeg): install on demand from the "USB Drive"',
+    '    tab -> "Manage FFmpeg" (stored in ./engines).',
+    '',
+    '[EN] SAFE EJECTION',
+    '  - Before unplugging your USB drive, click "Eject USB" in the',
+    '    top-right corner (or press Ctrl+K -> "Quit & eject (USB)").',
+    '  - Wait for the green confirmation screen before ejecting.',
     '',
   ];
   return lines.join('\r\n');
@@ -292,14 +361,17 @@ async function main() {
   await fsp.rm(DIST_ROOT, { recursive: true, force: true });
   await fsp.mkdir(PORTABLE_DIR, { recursive: true });
 
-  // 2. Build du frontend avec VITE_API_URL="" (appels relatifs /api/... sur le même serveur Express)
-  console.log('\n[1/4] Build production du frontend (VITE_API_URL="")...');
+  // 2. Build du frontend standard (VITE_API_URL="", sans VITE_STANDALONE)
+  console.log('\n[1/4] Build production du frontend standard (VITE_API_URL="", sans VITE_STANDALONE)...');
   if (!fs.existsSync(path.join(FRONTEND_SRC_DIR, 'node_modules'))) {
     await runCommand(NPM_BIN, ['ci'], { cwd: FRONTEND_SRC_DIR });
   }
+  const frontendBuildEnv = { ...process.env, VITE_API_URL: '' };
+  delete frontendBuildEnv.VITE_STANDALONE;
+  delete frontendBuildEnv.VITE_BASE_PATH;
   await runCommand(NPM_BIN, ['run', 'build'], {
     cwd: FRONTEND_SRC_DIR,
-    env: { ...process.env, VITE_API_URL: '' },
+    env: frontendBuildEnv,
   });
 
   const frontendDistTarget = path.join(PORTABLE_DIR, 'frontend-dist');
@@ -329,18 +401,35 @@ async function main() {
 
   await runCommand(NPM_BIN, ['ci', '--omit=dev'], { cwd: backendTarget });
 
-  // 4. Création des fichiers et dossiers portables (portable.flag, data/, engines/, README-USB.txt, Lancer-Sift.bat)
-  console.log('\n[3/4] Création de portable.flag, dossiers USB, README-USB.txt et Lancer-Sift.bat...');
+  // 4. Création des fichiers et dossiers portables (portable.flag, data/, engines/, icon.ico, LISEZ-MOI.txt, Lancer-Sift.vbs/.bat)
+  console.log(
+    '\n[3/4] Création de portable.flag, dossiers USB, icon.ico, LISEZ-MOI.txt et lanceurs silencieux...',
+  );
   await fsp.mkdir(path.join(PORTABLE_DIR, 'data'), { recursive: true });
   await fsp.mkdir(path.join(PORTABLE_DIR, 'engines'), { recursive: true });
+
+  // Génère / rafraîchit icon.ico transparent depuis assets/logo-mark.svg
+  const prepareIconsScript = path.join(REPO_ROOT, 'scripts', 'prepare-desktop-resources.mjs');
+  const generatedIcoPath = path.join(REPO_ROOT, 'desktop', 'src-tauri', 'icons', 'icon.ico');
+  await runCommand(process.execPath, [prepareIconsScript, '--icons-only'], { cwd: REPO_ROOT });
+  if (!fs.existsSync(generatedIcoPath)) {
+    throw new Error('icon.ico transparent introuvable après génération.');
+  }
+  await fsp.copyFile(generatedIcoPath, path.join(PORTABLE_DIR, 'icon.ico'));
+
   await fsp.writeFile(
     path.join(PORTABLE_DIR, 'portable.flag'),
     'Sift Portable USB Mode Marker\n',
     'utf8',
   );
   await fsp.writeFile(
-    path.join(PORTABLE_DIR, 'README-USB.txt'),
+    path.join(PORTABLE_DIR, 'LISEZ-MOI.txt'),
     buildReadmeUsbTxt(),
+    'utf8',
+  );
+  await fsp.writeFile(
+    path.join(PORTABLE_DIR, 'Lancer-Sift.vbs'),
+    buildLauncherVbs(),
     'utf8',
   );
   await fsp.writeFile(
