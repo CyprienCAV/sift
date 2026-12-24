@@ -45,6 +45,18 @@ import PresetModal from './PresetModal.jsx';
 import ToggleSwitch from './ToggleSwitch.jsx';
 
 const BROWSER_PREVIEWABLE_IMAGES = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp']);
+const TRANSPARENT_IMAGE_EXTS = new Set(['png', 'webp', 'ico', 'gif']);
+const TEXT_PREVIEW_EXTS = new Set([
+  'json',
+  'csv',
+  'yaml',
+  'yml',
+  'xml',
+  'txt',
+  'md',
+  'html',
+  'htm',
+]);
 
 const FLOATING_BADGES = [
   { label: '.PNG', x: '14%', y: '22%', dur: 4.6, delay: 0 },
@@ -282,6 +294,448 @@ function FilePreviewThumb({ item, onCompare, compact = false }) {
         <FileText className="h-4 w-4" />
       )}
     </div>
+  );
+}
+
+function getFormatGridColsClass(count) {
+  if (count <= 3) return 'grid-cols-3';
+  if (count === 4) return 'grid-cols-4';
+  if (count === 5) return 'grid-cols-3 sm:grid-cols-5';
+  if (count === 6) return 'grid-cols-3';
+  return 'grid-cols-4';
+}
+
+function formatPresetDisplayName(name, targetFormat) {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  if (!targetFormat || targetFormat === 'same') return raw;
+  const escaped = targetFormat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const fmtPattern = new RegExp(`\\b${escaped}\\b`, 'i');
+  return raw
+    .replace(/\s*\(([^)]+)\)\s*/g, (full, inner) => {
+      if (!fmtPattern.test(inner)) return full;
+      const remaining = inner
+        .replace(fmtPattern, '')
+        .replace(/^[\s·•,\-/]+|[\s·•,\-/]+$/g, '')
+        .trim();
+      return remaining ? ` · ${remaining}` : '';
+    })
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function computeAspectRatioLabel(width, height) {
+  if (!width || !height) return '';
+  const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+  const divisor = gcd(width, height);
+  const rw = Math.round(width / divisor);
+  const rh = Math.round(height / divisor);
+  if (rw <= 21 && rh <= 21) return `${rw}:${rh}`;
+  const decimal = (width / height).toFixed(2).replace(/\.00$/, '');
+  return `${decimal}:1`;
+}
+
+function estimateImageOutputBytesHeuristic(inputBytes, srcExt, targetExt, quality) {
+  const size = Math.max(1, Number(inputBytes || 0));
+  const qNorm = Math.max(0, Math.min(1, (Number(quality || 80) - 10) / 90));
+  const out = targetExt === 'same' ? srcExt : targetExt;
+  const fromUncompressed = srcExt === 'bmp' || srcExt === 'tiff' || srcExt === 'png';
+
+  if (out === 'webp') {
+    const base = fromUncompressed ? 0.16 + 0.36 * qNorm : 0.42 + 0.42 * qNorm;
+    return Math.max(512, Math.round(size * base));
+  }
+  if (out === 'jpg' || out === 'jpeg') {
+    const base = fromUncompressed ? 0.2 + 0.44 * qNorm : 0.48 + 0.46 * qNorm;
+    return Math.max(512, Math.round(size * base));
+  }
+  if (out === 'png') {
+    const base = srcExt === 'png' ? 0.62 + 0.34 * qNorm : 1.15 + 0.35 * qNorm;
+    return Math.max(512, Math.round(size * base));
+  }
+  if (out === 'ico') {
+    return Math.min(size, Math.max(4096, Math.round(16384 + 28000 * qNorm)));
+  }
+  if (out === 'bmp') {
+    return Math.round(size * (srcExt === 'bmp' ? 1 : 2.6));
+  }
+  if (out === 'pdf') {
+    const base = fromUncompressed ? 0.28 + 0.44 * qNorm : 0.56 + 0.42 * qNorm;
+    return Math.max(2048, Math.round(size * base) + 2800);
+  }
+  return Math.max(512, Math.round(size * (0.55 + 0.4 * qNorm)));
+}
+
+async function loadDrawableImage(file) {
+  if (typeof createImageBitmap === 'function') {
+    const bitmap = await createImageBitmap(file);
+    return {
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      cleanup: () => bitmap.close?.(),
+    };
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = url;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => URL.revokeObjectURL(url),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
+  }
+}
+
+async function estimateImageViaCanvas(file, srcExt, targetFormat, quality, maxWidth, maxHeight) {
+  const effectiveOut = targetFormat === 'same' ? srcExt : targetFormat;
+  const mimeMap = {
+    webp: 'image/webp',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+  };
+  const mime = mimeMap[effectiveOut];
+
+  if (
+    !mime ||
+    !BROWSER_PREVIEWABLE_IMAGES.has(srcExt) ||
+    typeof document === 'undefined'
+  ) {
+    return estimateImageOutputBytesHeuristic(file.size, srcExt, effectiveOut, quality);
+  }
+
+  let drawable = null;
+  try {
+    drawable = await loadDrawableImage(file);
+    let targetW = drawable.width;
+    let targetH = drawable.height;
+    const mw = Number(maxWidth) > 0 ? Number(maxWidth) : 0;
+    const mh = Number(maxHeight) > 0 ? Number(maxHeight) : 0;
+
+    if (mw > 0 && targetW > mw) {
+      targetH = Math.max(1, Math.round((targetH * mw) / targetW));
+      targetW = mw;
+    }
+    if (mh > 0 && targetH > mh) {
+      targetW = Math.max(1, Math.round((targetW * mh) / targetH));
+      targetH = mh;
+    }
+
+    const maxSampleEdge = 1024;
+    let sampleW = targetW;
+    let sampleH = targetH;
+    if (sampleW > maxSampleEdge || sampleH > maxSampleEdge) {
+      const ratio = Math.min(maxSampleEdge / sampleW, maxSampleEdge / sampleH);
+      sampleW = Math.max(1, Math.round(sampleW * ratio));
+      sampleH = Math.max(1, Math.round(sampleH * ratio));
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = sampleW;
+    canvas.height = sampleH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return estimateImageOutputBytesHeuristic(file.size, srcExt, effectiveOut, quality);
+    }
+
+    if (mime === 'image/jpeg') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, sampleW, sampleH);
+    }
+    ctx.drawImage(drawable.source, 0, 0, sampleW, sampleH);
+
+    const blob = await new Promise((resolve) => {
+      canvas.toBlob(resolve, mime, Math.max(0.1, Math.min(1, Number(quality || 80) / 100)));
+    });
+    if (!blob || !blob.size) {
+      return estimateImageOutputBytesHeuristic(file.size, srcExt, effectiveOut, quality);
+    }
+
+    const areaScale =
+      sampleW === targetW && sampleH === targetH
+        ? 1
+        : Math.pow((targetW * targetH) / (sampleW * sampleH), 0.88);
+    let estimated = Math.round(blob.size * areaScale);
+
+    // Canvas PNG encode ignores quality parameter; reflect expected compression curve gently
+    if (mime === 'image/png' && quality < 100) {
+      const qNorm = Math.max(0, Math.min(1, (Number(quality) - 10) / 90));
+      estimated = Math.round(estimated * (0.64 + 0.36 * qNorm));
+    }
+
+    return Math.max(256, estimated);
+  } catch {
+    return estimateImageOutputBytesHeuristic(file.size, srcExt, effectiveOut, quality);
+  } finally {
+    drawable?.cleanup?.();
+  }
+}
+
+function SingleFileSpotlight({
+  item,
+  lang,
+  t,
+  isDesktopShell,
+  isCompact,
+  onCompare,
+  onRemove,
+}) {
+  const [imgError, setImgError] = useState(false);
+  const [dimsState, setDimsState] = useState(null);
+  const [textPreviewState, setTextPreviewState] = useState(null);
+
+  const isLocked = Boolean(item.requiredEngine);
+  const isUnsupported = !item.category && !isLocked;
+  const effectiveCategory = item.category || item.lockedCategory;
+  const isPreviewableImage =
+    Boolean(item.previewUrl) && !imgError && BROWSER_PREVIEWABLE_IMAGES.has(item.ext);
+  const isTextPreviewable = !isPreviewableImage && TEXT_PREVIEW_EXTS.has(item.ext);
+  const showCheckerboard = TRANSPARENT_IMAGE_EXTS.has(item.ext);
+
+  useEffect(() => {
+    if (!isTextPreviewable || !item.file) return undefined;
+    let cancelled = false;
+    item.file
+      .slice(0, 2800)
+      .text()
+      .then((content) => {
+        if (cancelled) return;
+        const normalized = content.replace(/\r\n/g, '\n');
+        const allLines = normalized.split('\n');
+        const previewLines = allLines.slice(0, 8).join('\n');
+        setTextPreviewState({
+          id: item.id,
+          snippet: previewLines,
+          lineCount: allLines.length,
+          truncated: item.file.size > 2800 || allLines.length > 8,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isTextPreviewable, item.id, item.file]);
+
+  const activeDims = dimsState && dimsState.id === item.id ? dimsState : null;
+  const activeTextPreview =
+    textPreviewState && textPreviewState.id === item.id ? textPreviewState : null;
+  const ratioLabel = activeDims
+    ? computeAspectRatioLabel(activeDims.width, activeDims.height)
+    : '';
+
+  return (
+    <motion.div
+      key="single-file-spotlight"
+      id="single-file-preview"
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.18 }}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
+      {/* Barre compacte du fichier unique */}
+      <div
+        className={`flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-3.5 ${
+          isCompact ? 'py-2' : 'py-2.5'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <FilePreviewThumb item={item} onCompare={onCompare} compact={isCompact} />
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-[var(--text-primary)] sm:text-[13px]">
+              {item.file.name}
+            </p>
+            <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+              {formatFileSize(item.file.size, lang)}
+              {activeDims ? ` · ${activeDims.width} × ${activeDims.height} px` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+              isUnsupported
+                ? 'bg-red-500/15 text-red-500'
+                : isLocked
+                  ? ''
+                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+            }`}
+            style={
+              isLocked
+                ? { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+                : undefined
+            }
+          >
+            {isLocked && <Lock className="h-2.5 w-2.5" />}
+            .{item.ext || '?'}
+          </span>
+          <button
+            type="button"
+            onClick={() => onRemove(item.id)}
+            aria-label={t('converter.removeFile', { name: item.file.name })}
+            className="rounded-md p-1 text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Zone centrale d'aperçu riche occupant harmonieusement l'espace disponible */}
+      <div
+        className={`relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden ${
+          isCompact ? 'p-3' : 'p-4'
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-60"
+          style={{
+            background:
+              'radial-gradient(60% 60% at 50% 45%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 72%)',
+          }}
+        />
+
+        {isPreviewableImage ? (
+          <div className="relative z-10 flex h-full w-full min-h-0 flex-col items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => onCompare?.(item.id)}
+              title={t('converter.compareButton')}
+              className={`group relative flex min-h-0 max-w-full flex-1 items-center justify-center overflow-hidden rounded-xl border border-[var(--border-hover)] shadow-[0_12px_32px_-16px_rgba(0,0,0,0.45)] transition-all hover:border-[var(--accent-ring)] ${
+                showCheckerboard ? 'sift-checkerboard' : 'bg-[var(--bg-app)]'
+              } ${isDesktopShell ? 'max-h-full' : 'max-h-[210px]'}`}
+            >
+              <img
+                src={item.previewUrl}
+                alt={item.file.name}
+                onError={() => setImgError(true)}
+                onLoad={(e) => {
+                  const w = e.currentTarget.naturalWidth;
+                  const h = e.currentTarget.naturalHeight;
+                  if (w > 0 && h > 0) {
+                    setDimsState({ id: item.id, width: w, height: h });
+                  }
+                }}
+                className="max-h-full max-w-full object-contain p-2 transition-transform duration-200 group-hover:scale-[1.015]"
+              />
+            </button>
+
+            {/* Métadonnées de l'image en badges nets tabular-nums */}
+            <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 font-mono text-[11px] tabular-nums">
+              {activeDims && (
+                <span
+                  id="single-preview-dimensions"
+                  className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold text-[var(--text-primary)]"
+                >
+                  {activeDims.width} × {activeDims.height} px
+                </span>
+              )}
+              {ratioLabel && (
+                <span className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[var(--text-secondary)]">
+                  {t('converter.previewRatioLabel')} {ratioLabel}
+                </span>
+              )}
+              <span className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[var(--text-secondary)]">
+                {formatFileSize(item.file.size, lang)}
+              </span>
+              {showCheckerboard && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 font-sans text-[10px] font-medium text-[var(--text-muted)]">
+                  <span className="sift-checkerboard h-2.5 w-2.5 rounded-xs border border-[var(--border-hover)]" />
+                  <span>{t('converter.previewTransparencyHint')}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        ) : isTextPreviewable ? (
+          <div className="relative z-10 flex w-full max-w-lg flex-col gap-2.5">
+            <div className="sift-inset-highlight relative overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)]">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-1.5 text-[10px]">
+                <span className="font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  {t('converter.previewTextExcerpt')}
+                </span>
+                <span className="font-mono font-semibold text-[var(--text-secondary)] tabular-nums">
+                  .{item.ext.toUpperCase()}
+                  {activeTextPreview
+                    ? ` · ${t('converter.previewLinesCount', {
+                        count: activeTextPreview.lineCount,
+                      })}`
+                    : ''}
+                </span>
+              </div>
+              <pre className="max-h-[156px] overflow-hidden whitespace-pre-wrap break-words px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                {activeTextPreview?.snippet || '…'}
+              </pre>
+              {activeTextPreview?.truncated && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[var(--bg-app)] to-transparent"
+                />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-1.5 font-mono text-[11px] tabular-nums">
+              <span className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold uppercase text-[var(--text-primary)]">
+                .{item.ext}
+              </span>
+              <span className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[var(--text-secondary)]">
+                {formatFileSize(item.file.size, lang)}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="relative z-10 flex flex-col items-center justify-center gap-3 text-center">
+            <div
+              className="sift-elevated flex h-16 w-16 items-center justify-center rounded-2xl border border-[var(--accent-ring)]"
+              style={{
+                background:
+                  'linear-gradient(145deg, var(--accent-soft), rgba(255,255,255,0.03))',
+                color: 'var(--accent)',
+              }}
+            >
+              {effectiveCategory === 'image' ? (
+                <FileImage className="h-7 w-7" />
+              ) : effectiveCategory === 'data' ? (
+                <Database className="h-7 w-7" />
+              ) : effectiveCategory === 'audio' ? (
+                <Music className="h-7 w-7" />
+              ) : effectiveCategory === 'video' ? (
+                <Film className="h-7 w-7" />
+              ) : (
+                <FileText className="h-7 w-7" />
+              )}
+            </div>
+            <div className="max-w-xs space-y-1">
+              <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                {item.file.name}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 font-mono text-[11px] tabular-nums">
+                <span className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-0.5 font-semibold uppercase text-[var(--text-primary)]">
+                  .{item.ext || '?'}
+                </span>
+                <span className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-0.5 text-[var(--text-secondary)]">
+                  {formatFileSize(item.file.size, lang)}
+                </span>
+                {effectiveCategory && (
+                  <span className="sift-inset-highlight rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-0.5 font-sans text-[11px] text-[var(--text-muted)]">
+                    {t(`converter.categories.${effectiveCategory}`)}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </motion.div>
   );
 }
 
@@ -1113,6 +1567,90 @@ export default function ConverterSection({
     setCompareOpen(true);
   };
 
+  // Estimation indicative débouncée du poids de sortie pour les images chargées
+  const [estimateState, setEstimateState] = useState(null);
+  const estimateSignature = useMemo(() => {
+    if (
+      analysis.imageFiles.length === 0 ||
+      !activeTargetFormat ||
+      analysis.hasConflict ||
+      analysis.unsupportedFiles.length > 0 ||
+      analysis.lockedEngineFiles.length > 0
+    ) {
+      return '';
+    }
+    const ids = analysis.imageFiles.map((f) => f.id).join(',');
+    return `${ids}|${activeTargetFormat}|${quality}|${maxWidth.trim()}|${maxHeight.trim()}|${willZip ? 1 : 0}`;
+  }, [
+    analysis.imageFiles,
+    analysis.hasConflict,
+    analysis.unsupportedFiles.length,
+    analysis.lockedEngineFiles.length,
+    activeTargetFormat,
+    quality,
+    maxWidth,
+    maxHeight,
+    willZip,
+  ]);
+
+  useEffect(() => {
+    if (!estimateSignature || analysis.imageFiles.length === 0) return undefined;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const sampleItem = analysis.imageFiles[0];
+      const estimatedSingle = await estimateImageViaCanvas(
+        sampleItem.file,
+        sampleItem.ext,
+        activeTargetFormat,
+        quality,
+        maxWidth.trim(),
+        maxHeight.trim(),
+      );
+      if (cancelled || !estimatedSingle) return;
+
+      let totalEstimated = estimatedSingle;
+      if (analysis.imageFiles.length > 1 && sampleItem.file.size > 0) {
+        const ratio = estimatedSingle / sampleItem.file.size;
+        totalEstimated = Math.max(
+          512,
+          Math.round(analysis.totalInputBytes * ratio) + (willZip ? 512 : 0),
+        );
+      } else if (willZip) {
+        totalEstimated += 256;
+      }
+
+      setEstimateState({
+        key: estimateSignature,
+        bytes: totalEstimated,
+      });
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    estimateSignature,
+    analysis.imageFiles,
+    analysis.totalInputBytes,
+    activeTargetFormat,
+    quality,
+    maxWidth,
+    maxHeight,
+    willZip,
+  ]);
+
+  const activeEstimatedBytes =
+    estimateSignature && estimateState?.key === estimateSignature ? estimateState.bytes : null;
+
+  const estimatedDeltaPct = useMemo(() => {
+    if (!activeEstimatedBytes || analysis.totalInputBytes <= 0) return null;
+    const pct = Math.round(
+      ((activeEstimatedBytes - analysis.totalInputBytes) / analysis.totalInputBytes) * 100,
+    );
+    return pct;
+  }, [activeEstimatedBytes, analysis.totalInputBytes]);
+
   const qualityTier = getQualityTier(quality);
   const qualityFillPct = ((quality - 10) / 90) * 100;
   const sliderTrackStyle = {
@@ -1139,6 +1677,32 @@ export default function ConverterSection({
       return null;
     }
 
+    const compatibleOptionCount =
+      analysis.compatibleOutputs.length + (analysis.canUseSameFormat ? 1 : 0);
+    const categoryLabel = analysis.categories
+      .map((cat) => t(`converter.categories.${cat}`))
+      .join(' & ');
+    const filteredHint =
+      compatibleOptionCount === 1
+        ? t('converter.targetFormatHintFilteredOne', { category: categoryLabel })
+        : t('converter.targetFormatHintFilteredMany', {
+            category: categoryLabel,
+            count: compatibleOptionCount,
+          });
+
+    const handleToggleSameFormat = () => {
+      setActivePresetId(null);
+      if (activeTargetFormat === 'same' && analysis.compatibleOutputs.length > 0) {
+        const firstExt = analysis.enrichedFiles[0]?.ext;
+        const nextFormat =
+          analysis.compatibleOutputs.find((fmt) => fmt !== firstExt) ||
+          analysis.compatibleOutputs[0];
+        setTargetFormat(nextFormat);
+      } else {
+        setTargetFormat('same');
+      }
+    };
+
     return (
       <div
         className={
@@ -1147,20 +1711,54 @@ export default function ConverterSection({
             : ''
         }
       >
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-            {t('converter.targetFormatLabel')}
-          </label>
-          <span className="text-[11px] text-[var(--text-muted)]">
-            {files.length === 0
-              ? t('converter.targetFormatHintEmpty')
-              : t('converter.targetFormatHintFiltered', {
-                  category: analysis.categories
-                    .map((cat) => t(`converter.categories.${cat}`))
-                    .join(' & '),
-                  count: analysis.compatibleOutputs.length + (analysis.canUseSameFormat ? 1 : 0),
-                })}
-          </span>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <label className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+              {t('converter.targetFormatLabel')}
+            </label>
+            <span id="converter-format-hint" className="text-[11px] text-[var(--text-muted)]">
+              {files.length === 0 ? t('converter.targetFormatHintEmpty') : filteredHint}
+            </span>
+          </div>
+
+          {files.length > 0 && analysis.canUseSameFormat && (
+            <motion.button
+              id="target-format-same"
+              whileTap={{ scale: 0.96 }}
+              type="button"
+              aria-pressed={activeTargetFormat === 'same'}
+              onClick={handleToggleSameFormat}
+              className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                activeTargetFormat === 'same'
+                  ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
+              }`}
+              style={
+                activeTargetFormat === 'same'
+                  ? {
+                      backgroundColor: 'var(--accent-soft)',
+                      boxShadow: '0 0 0 1px var(--accent-ring)',
+                    }
+                  : undefined
+              }
+            >
+              <Minimize2
+                className="h-3 w-3 shrink-0"
+                style={activeTargetFormat === 'same' ? { color: 'var(--accent)' } : undefined}
+              />
+              <span>{t('converter.sameFormatButton')}</span>
+              <span
+                className={`ml-0.5 h-1.5 w-1.5 rounded-full transition-colors ${
+                  activeTargetFormat === 'same' ? '' : 'bg-[var(--border-hover)]'
+                }`}
+                style={
+                  activeTargetFormat === 'same'
+                    ? { backgroundColor: 'var(--accent)' }
+                    : undefined
+                }
+              />
+            </motion.button>
+          )}
         </div>
 
         {files.length === 0 ? (
@@ -1281,44 +1879,38 @@ export default function ConverterSection({
                     </div>
                   )
                 ) : (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div
+                    id="format-output-grid"
+                    className={`grid gap-2 ${getFormatGridColsClass(activeCategoryOutputs.length)}`}
+                  >
                     {activeCategoryOutputs.map((fmt) => {
                       const selected = activeTargetFormat === fmt;
-                      const PillIcon =
-                        formatCategoryTab === 'image'
-                          ? FileImage
-                          : formatCategoryTab === 'document'
-                            ? FileText
-                            : formatCategoryTab === 'data'
-                              ? Database
-                              : ['mp3', 'wav', 'ogg', 'flac', 'm4a'].includes(fmt)
-                                ? Music
-                                : Film;
                       return (
                         <motion.button
                           key={`${formatCategoryTab}-${fmt}`}
-                          whileTap={{ scale: 0.94 }}
+                          whileTap={{ scale: 0.96 }}
                           type="button"
                           onClick={() => {
                             setTargetFormat(fmt);
                             setActivePresetId(null);
                           }}
-                          className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-mono text-xs font-semibold uppercase transition-all ${
+                          className={`sift-inset-highlight flex items-center justify-center rounded-xl px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wide transition-all ${
                             selected
-                              ? 'text-white'
-                              : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
+                              ? 'border border-transparent text-white'
+                              : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-subtle)]/60 hover:text-[var(--text-primary)]'
                           }`}
                           style={
                             selected
                               ? {
-                                  backgroundColor: 'var(--accent)',
-                                  boxShadow: '0 0 0 2px var(--accent-soft)',
+                                  background:
+                                    'linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 100%)',
+                                  boxShadow:
+                                    'inset 0 1px 0 rgba(255,255,255,0.24), 0 0 0 2px var(--accent-soft), 0 6px 14px -6px var(--accent-ring)',
                                 }
                               : undefined
                           }
                         >
-                          <PillIcon className="h-3 w-3 opacity-80" />
-                          <span>.{fmt}</span>
+                          .{fmt}
                         </motion.button>
                       );
                     })}
@@ -1328,57 +1920,34 @@ export default function ConverterSection({
             </AnimatePresence>
           </div>
         ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {analysis.canUseSameFormat && (
-              <motion.button
-                id="target-format-same"
-                whileTap={{ scale: 0.95 }}
-                type="button"
-                onClick={() => {
-                  setTargetFormat('same');
-                  setActivePresetId(null);
-                }}
-                className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
-                  activeTargetFormat === 'same'
-                    ? 'text-white'
-                    : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--border-hover)]'
-                }`}
-                style={
-                  activeTargetFormat === 'same'
-                    ? {
-                        backgroundColor: 'var(--accent)',
-                        boxShadow: '0 0 0 2px var(--accent-soft)',
-                      }
-                    : undefined
-                }
-              >
-                <Minimize2 className="h-3.5 w-3.5" />
-                <span>{t('converter.sameFormatButton')}</span>
-              </motion.button>
-            )}
-
+          <div
+            id="format-output-grid"
+            className={`grid gap-2 ${getFormatGridColsClass(analysis.compatibleOutputs.length)}`}
+          >
             {analysis.compatibleOutputs.map((fmt) => {
               const selected = activeTargetFormat === fmt;
               return (
                 <motion.button
                   key={fmt}
                   id={`target-format-${fmt}`}
-                  whileTap={{ scale: 0.94 }}
+                  whileTap={{ scale: 0.96 }}
                   type="button"
                   onClick={() => {
                     setTargetFormat(fmt);
                     setActivePresetId(null);
                   }}
-                  className={`sift-inset-highlight rounded-xl px-3.5 py-1.5 font-mono text-xs font-semibold uppercase transition-all ${
+                  className={`sift-inset-highlight flex items-center justify-center rounded-xl px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wide transition-all ${
                     selected
-                      ? 'text-white'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
+                      ? 'border border-transparent text-white'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:bg-[var(--bg-subtle)]/60 hover:text-[var(--text-primary)]'
                   }`}
                   style={
                     selected
                       ? {
-                          backgroundColor: 'var(--accent)',
-                          boxShadow: '0 0 0 2px var(--accent-soft)',
+                          background:
+                            'linear-gradient(180deg, var(--accent) 0%, var(--accent-hover) 100%)',
+                          boxShadow:
+                            'inset 0 1px 0 rgba(255,255,255,0.24), 0 0 0 2px var(--accent-soft), 0 6px 14px -6px var(--accent-ring)',
                         }
                       : undefined
                   }
@@ -1773,11 +2342,15 @@ export default function ConverterSection({
               </div>
             )}
 
-            {/* File de fichiers scrollable en interne */}
+            {/* File de fichiers : aperçu centré riche si 1 fichier, liste compacte si >= 2 */}
             {files.length > 0 && (
               <div
                 className={`sift-elevated flex flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
-                  isDesktopShell ? 'min-h-0 flex-1' : 'max-h-[340px]'
+                  isDesktopShell
+                    ? 'min-h-0 flex-1'
+                    : files.length === 1
+                      ? 'min-h-[290px] max-h-[380px]'
+                      : 'max-h-[340px]'
                 }`}
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2">
@@ -1819,73 +2392,95 @@ export default function ConverterSection({
                   </div>
                 </div>
 
-                <ul className="sift-scroll flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto">
-                  <AnimatePresence initial={false}>
-                    {analysis.enrichedFiles.map((item) => {
-                      const isLocked = Boolean(item.requiredEngine);
-                      const isUnsupported = !item.category && !isLocked;
-                      return (
-                        <motion.li
-                          key={item.id}
-                          initial={{ opacity: 0, x: -10 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: 14, height: 0 }}
-                          transition={{ duration: 0.16 }}
-                          className={`flex items-center justify-between gap-3 px-3.5 ${
-                            isCompact ? 'py-1.5' : 'py-2.5'
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <FilePreviewThumb
-                              item={item}
-                              onCompare={openComparator}
-                              compact={isCompact}
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-medium text-[var(--text-primary)] sm:text-[13px]">
-                                {item.file.name}
-                              </p>
-                              <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                                {formatFileSize(item.file.size, lang)}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
-                                isUnsupported
-                                  ? 'bg-red-500/15 text-red-500'
-                                  : isLocked
-                                    ? ''
-                                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                <AnimatePresence mode="wait" initial={false}>
+                  {analysis.enrichedFiles.length === 1 ? (
+                    <SingleFileSpotlight
+                      key={`single-${analysis.enrichedFiles[0].id}`}
+                      item={analysis.enrichedFiles[0]}
+                      lang={lang}
+                      t={t}
+                      isDesktopShell={isDesktopShell}
+                      isCompact={isCompact}
+                      onCompare={openComparator}
+                      onRemove={removeFile}
+                    />
+                  ) : (
+                    <motion.ul
+                      key="multi-file-list"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.16 }}
+                      className="sift-scroll flex-1 divide-y divide-[var(--border-subtle)] overflow-y-auto"
+                    >
+                      <AnimatePresence initial={false}>
+                        {analysis.enrichedFiles.map((item) => {
+                          const isLocked = Boolean(item.requiredEngine);
+                          const isUnsupported = !item.category && !isLocked;
+                          return (
+                            <motion.li
+                              key={item.id}
+                              initial={{ opacity: 0, x: -10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: 14, height: 0 }}
+                              transition={{ duration: 0.16 }}
+                              className={`flex items-center justify-between gap-3 px-3.5 ${
+                                isCompact ? 'py-1.5' : 'py-2.5'
                               }`}
-                              style={
-                                isLocked
-                                  ? {
-                                      backgroundColor: 'var(--accent-soft)',
-                                      color: 'var(--accent)',
-                                    }
-                                  : undefined
-                              }
                             >
-                              {isLocked && <Lock className="h-2.5 w-2.5" />}
-                              .{item.ext || '?'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => removeFile(item.id)}
-                              aria-label={t('converter.removeFile', { name: item.file.name })}
-                              className="rounded-md p-1 text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </motion.li>
-                      );
-                    })}
-                  </AnimatePresence>
-                </ul>
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <FilePreviewThumb
+                                  item={item}
+                                  onCompare={openComparator}
+                                  compact={isCompact}
+                                />
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-medium text-[var(--text-primary)] sm:text-[13px]">
+                                    {item.file.name}
+                                  </p>
+                                  <p className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                                    {formatFileSize(item.file.size, lang)}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                                    isUnsupported
+                                      ? 'bg-red-500/15 text-red-500'
+                                      : isLocked
+                                        ? ''
+                                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                                  }`}
+                                  style={
+                                    isLocked
+                                      ? {
+                                          backgroundColor: 'var(--accent-soft)',
+                                          color: 'var(--accent)',
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  {isLocked && <Lock className="h-2.5 w-2.5" />}
+                                  .{item.ext || '?'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => removeFile(item.id)}
+                                  aria-label={t('converter.removeFile', { name: item.file.name })}
+                                  className="rounded-md p-1 text-[var(--text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/10"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </motion.li>
+                          );
+                        })}
+                      </AnimatePresence>
+                    </motion.ul>
+                  )}
+                </AnimatePresence>
               </div>
             )}
 
@@ -1895,393 +2490,416 @@ export default function ConverterSection({
 
           {/* PANNEAU DROIT : Inspecteur intelligent, plein & vivant + Résumé + Bouton Convertir */}
           <aside className="sift-elevated col-span-12 flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-5">
-            {/* Corps scrollable de l'inspecteur */}
+            {/* Corps scrollable équilibré de l'inspecteur */}
             <div
-              className={`sift-scroll flex-1 overflow-y-auto ${
-                isCompact ? 'space-y-2.5 p-3' : 'space-y-3 p-4'
+              className={`sift-scroll flex flex-1 flex-col justify-between overflow-y-auto ${
+                isCompact ? 'gap-2.5 p-3' : 'gap-3.5 p-4'
               }`}
             >
-              {/* Presets rapides (ou 3 presets de démarrage élégants si aucun preset perso) */}
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                    <Sparkles className="h-3 w-3" style={{ color: 'var(--accent)' }} />
-                    <span>{t('presets.title')}</span>
-                  </span>
-                  <button
-                    id="preset-create-btn"
-                    type="button"
-                    onClick={() => {
-                      setEditingPreset(null);
-                      setModalOpen(true);
-                    }}
-                    className="sift-btn-secondary inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold"
-                  >
-                    <Plus className="h-3 w-3" />
-                    <span>{t('converter.savePresetChip')}</span>
-                  </button>
-                </div>
-
-                {presetsLoading ? (
-                  <div className="flex gap-1.5">
-                    <div className="h-7 w-24 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
-                    <div className="h-7 w-28 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
-                  </div>
-                ) : showStarterPresets ? (
-                  <div id="starter-presets-list" className="flex flex-wrap gap-1.5">
-                    {STARTER_PRESETS.map((starter) => {
-                      const Icon = starter.icon;
-                      const active = activePresetId === starter.id;
-                      return (
-                        <motion.button
-                          key={starter.id}
-                          id={`starter-preset-${starter.starterKey}`}
-                          whileTap={{ scale: 0.96 }}
-                          type="button"
-                          onClick={() => handleApplyPreset(starter, true)}
-                          className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
-                            active
-                              ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
-                          }`}
-                          style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
-                        >
-                          <Icon className="h-3 w-3 shrink-0" style={{ color: 'var(--accent)' }} />
-                          <span>{t(`converter.starterPresets.${starter.starterKey}`)}</span>
-                        </motion.button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {presets.map((preset) => {
-                      const active = activePresetId === preset.id;
-                      return (
-                        <div
-                          key={preset.id}
-                          className={`sift-inset-highlight group inline-flex items-center rounded-lg border text-xs transition-colors ${
-                            active
-                              ? 'border-[var(--accent)]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--border-hover)]'
-                          }`}
-                          style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleApplyPreset(preset)}
-                            className="flex items-center gap-1.5 px-2.5 py-1 text-left font-medium text-[var(--text-primary)]"
-                          >
-                            <span
-                              className="h-1.5 w-1.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: 'var(--accent)' }}
-                            />
-                            <span className="max-w-[130px] truncate">{preset.name}</span>
-                            <span
-                              className="font-mono text-[10px] font-semibold uppercase"
-                              style={{ color: 'var(--accent)' }}
-                            >
-                              {preset.target_format === 'same'
-                                ? 'OPT'
-                                : `.${preset.target_format}`}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingPreset(preset);
-                              setModalOpen(true);
-                            }}
-                            aria-label={t('presets.edit')}
-                            className="px-1 text-[var(--text-muted)] opacity-0 transition-opacity hover:text-[var(--text-primary)] group-hover:opacity-100"
-                          >
-                            <Edit3 className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePreset(preset.id)}
-                            aria-label={t('presets.delete')}
-                            className="pr-1.5 text-[var(--text-muted)] opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Curseur Qualité / Compression avec piste remplie dynamiquement */}
-              <div className="sift-inset-highlight rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="converter-quality-slider"
-                    className="text-xs font-semibold text-[var(--text-primary)]"
-                  >
-                    {t('converter.qualityLabel')}
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
-                      {t(`converter.qualityTiers.${qualityTier}`)}
+              <div className={isCompact ? 'space-y-2.5' : 'space-y-3.5'}>
+                {/* Presets rapides sans troncature ni redondance de format */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                      <Sparkles className="h-3 w-3" style={{ color: 'var(--accent)' }} />
+                      <span>{t('presets.title')}</span>
                     </span>
-                    <motion.span
-                      key={quality}
-                      initial={{ scale: 0.9 }}
-                      animate={{ scale: 1 }}
-                      transition={{ type: 'spring', stiffness: 520, damping: 24 }}
-                      className="rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    <button
+                      id="preset-create-btn"
+                      type="button"
+                      onClick={() => {
+                        setEditingPreset(null);
+                        setModalOpen(true);
+                      }}
+                      className="sift-btn-secondary inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold"
                     >
-                      {quality}%
-                    </motion.span>
+                      <Plus className="h-3 w-3" />
+                      <span>{t('converter.savePresetChip')}</span>
+                    </button>
                   </div>
-                </div>
-                <input
-                  id="converter-quality-slider"
-                  type="range"
-                  min={10}
-                  max={100}
-                  step={5}
-                  value={quality}
-                  onChange={(e) => {
-                    setQuality(Number(e.target.value));
-                    setActivePresetId(null);
-                  }}
-                  style={sliderTrackStyle}
-                  className="sift-range mt-2.5 w-full"
-                />
-                <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
-                  <span>10%</span>
-                  <span className="font-sans">{t('converter.qualityEstimateHint')}</span>
-                  <span>100%</span>
-                </div>
-              </div>
 
-              {/* Toggles animés premium avec bordure réactive à l'état actif */}
-              <div className="space-y-1.5">
-                <div
-                  className="sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: willZip ? 'var(--accent-ring)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Archive className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                        {t('converter.asZipLabel')}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--text-muted)]">
-                        {autoZipNotice ? t('converter.asZipAutoNote') : t('converter.asZipHint')}
-                      </p>
+                  {presetsLoading ? (
+                    <div className="flex gap-1.5">
+                      <div className="h-7 w-28 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
+                      <div className="h-7 w-32 animate-pulse rounded-lg bg-[var(--bg-subtle)]" />
                     </div>
-                  </div>
-                  <ToggleSwitch
-                    id="converter-aszip-toggle"
-                    size="sm"
-                    checked={willZip}
-                    disabled={autoZipNotice}
-                    ariaLabel={t('converter.asZipLabel')}
-                    onChange={(next) => {
-                      setAsZip(next);
-                      setActivePresetId(null);
-                    }}
-                  />
-                </div>
-
-                <AnimatePresence initial={false}>
-                  {showMergePdf && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div
-                        className="sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors"
-                        style={{
-                          backgroundColor: 'var(--bg-card)',
-                          borderColor: effectiveMergePdf
-                            ? 'var(--accent-ring)'
-                            : 'var(--border-subtle)',
-                        }}
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <Layers className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                              {t('converter.mergePdfLabel')}
-                            </p>
-                            <p className="truncate text-[11px] text-[var(--text-muted)]">
-                              {t('converter.mergePdfHint')}
-                            </p>
-                          </div>
-                        </div>
-                        <ToggleSwitch
-                          id="converter-mergepdf-toggle"
-                          size="sm"
-                          checked={effectiveMergePdf}
-                          ariaLabel={t('converter.mergePdfLabel')}
-                          onChange={setMergePdf}
-                        />
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
-                <div
-                  className="sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-colors"
-                  style={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: stripMetadata ? 'var(--accent-ring)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Shield className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-                        {t('converter.stripMetadataLabel')}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--text-muted)]">
-                        {t('converter.stripMetadataHint')}
-                      </p>
+                  ) : showStarterPresets ? (
+                    <div id="starter-presets-list" className="flex flex-wrap gap-1.5">
+                      {STARTER_PRESETS.map((starter) => {
+                        const Icon = starter.icon;
+                        const active = activePresetId === starter.id;
+                        return (
+                          <motion.button
+                            key={starter.id}
+                            id={`starter-preset-${starter.starterKey}`}
+                            whileTap={{ scale: 0.96 }}
+                            type="button"
+                            onClick={() => handleApplyPreset(starter, true)}
+                            className={`sift-inset-highlight inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                              active
+                                ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
+                            }`}
+                            style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                          >
+                            <Icon className="h-3 w-3 shrink-0" style={{ color: 'var(--accent)' }} />
+                            <span>{t(`converter.starterPresets.${starter.starterKey}`)}</span>
+                          </motion.button>
+                        );
+                      })}
                     </div>
-                  </div>
-                  <ToggleSwitch
-                    id="advanced-strip-metadata"
-                    size="sm"
-                    checked={stripMetadata}
-                    ariaLabel={t('converter.stripMetadataLabel')}
-                    onChange={setStripMetadata}
-                  />
-                </div>
-              </div>
-
-              {/* Accordéon animé : Options avancées */}
-              <div className="sift-inset-highlight overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
-                <button
-                  id="advanced-options-toggle"
-                  type="button"
-                  aria-expanded={advancedOpen}
-                  onClick={() => setAdvancedOpen((prev) => !prev)}
-                  className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
-                >
-                  <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                    <span>{t('converter.advancedTitle')}</span>
-                    {hasCustomAdvanced && (
-                      <span
-                        className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        {t('converter.advancedActive')}
-                      </span>
-                    )}
-                  </span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150 ${
-                      advancedOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                <AnimatePresence initial={false}>
-                  {advancedOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.18 }}
-                      className="overflow-hidden border-t border-[var(--border-subtle)]"
-                    >
-                      <div className="space-y-3 p-3">
-                        <div>
-                          <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                            {t('converter.resizeLabel')}
-                          </p>
-                          <div className="mt-1.5 grid grid-cols-2 gap-2">
-                            <input
-                              id="advanced-max-width"
-                              type="number"
-                              min={1}
-                              max={16000}
-                              value={maxWidth}
-                              onChange={(e) => setMaxWidth(e.target.value)}
-                              placeholder={`${t('converter.maxWidthLabel')} (1920)`}
-                              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                            />
-                            <input
-                              id="advanced-max-height"
-                              type="number"
-                              min={1}
-                              max={16000}
-                              value={maxHeight}
-                              onChange={(e) => setMaxHeight(e.target.value)}
-                              placeholder={`${t('converter.maxHeightLabel')} (1080)`}
-                              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <label
-                              htmlFor="advanced-rename-pattern"
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-secondary)]"
+                  ) : (
+                    <div id="custom-presets-list" className="flex flex-wrap gap-1.5">
+                      {presets.map((preset) => {
+                        const active = activePresetId === preset.id;
+                        const cleanLabel = formatPresetDisplayName(
+                          preset.name,
+                          preset.target_format,
+                        );
+                        return (
+                          <div
+                            key={preset.id}
+                            className={`sift-inset-highlight group inline-flex max-w-full items-center rounded-lg border text-xs transition-colors ${
+                              active
+                                ? 'border-[var(--accent)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-[var(--border-hover)]'
+                            }`}
+                            style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleApplyPreset(preset)}
+                              className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 text-left font-medium text-[var(--text-primary)]"
                             >
-                              <Tag className="h-3 w-3" style={{ color: 'var(--accent)' }} />
-                              <span>{t('converter.renameLabel')}</span>
-                            </label>
-                            <div className="flex items-center gap-1">
-                              {['{name}', '{date}', '{index}'].map((token) => (
-                                <button
-                                  key={token}
-                                  id={`insert-token-${token.slice(1, -1)}`}
-                                  type="button"
-                                  onClick={() => insertRenameToken(token)}
-                                  className="rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                                >
-                                  +{token}
-                                </button>
-                              ))}
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: 'var(--accent)' }}
+                              />
+                              <span className="whitespace-nowrap">{cleanLabel}</span>
+                              <span
+                                className="shrink-0 rounded bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase"
+                                style={{ color: 'var(--accent)' }}
+                              >
+                                {preset.target_format === 'same'
+                                  ? 'OPT'
+                                  : `.${preset.target_format}`}
+                              </span>
+                            </button>
+                            <div className="flex shrink-0 items-center pr-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPreset(preset);
+                                  setModalOpen(true);
+                                }}
+                                aria-label={t('presets.edit')}
+                                className="rounded p-1 text-[var(--text-muted)]/55 transition-colors hover:text-[var(--text-primary)] group-hover:text-[var(--text-secondary)]"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePreset(preset.id)}
+                                aria-label={t('presets.delete')}
+                                className="rounded p-1 text-[var(--text-muted)]/55 transition-colors hover:text-red-500 group-hover:text-[var(--text-secondary)]"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
                             </div>
                           </div>
-                          <input
-                            id="advanced-rename-pattern"
-                            type="text"
-                            value={renamePattern}
-                            onChange={(e) => setRenamePattern(e.target.value)}
-                            placeholder="{date}_{name}_{index}"
-                            className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                          />
-                          <p
-                            id="advanced-rename-preview"
-                            className="mt-1 truncate text-[11px] text-[var(--text-muted)]"
-                          >
-                            {t('converter.renamePreview')}{' '}
-                            <span className="font-mono font-semibold text-[var(--text-primary)]">
-                              {renamePreviewFilename}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-                    </motion.div>
+                        );
+                      })}
+                    </div>
                   )}
-                </AnimatePresence>
+                </div>
+
+                {/* Curseur Qualité / Compression avec piste remplie dynamiquement */}
+                <div
+                  className={`sift-inset-highlight rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] ${
+                    isCompact ? 'p-3' : 'p-3.5'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="converter-quality-slider"
+                      className="text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      {t('converter.qualityLabel')}
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                        {t(`converter.qualityTiers.${qualityTier}`)}
+                      </span>
+                      <motion.span
+                        key={quality}
+                        initial={{ scale: 0.9 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+                        className="rounded-md px-2 py-0.5 font-mono text-xs font-bold tabular-nums"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        {quality}%
+                      </motion.span>
+                    </div>
+                  </div>
+                  <input
+                    id="converter-quality-slider"
+                    type="range"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={quality}
+                    onChange={(e) => {
+                      setQuality(Number(e.target.value));
+                      setActivePresetId(null);
+                    }}
+                    style={sliderTrackStyle}
+                    className="sift-range mt-3 w-full"
+                  />
+                  <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
+                    <span>10%</span>
+                    <span className="font-sans">{t('converter.qualityEstimateHint')}</span>
+                    <span>100%</span>
+                  </div>
+                </div>
+
+                {/* Toggles animés premium avec bordure réactive à l'état actif */}
+                <div className={isCompact ? 'space-y-1.5' : 'space-y-2'}>
+                  <div
+                    className={`sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border transition-colors ${
+                      isCompact ? 'px-3 py-2.5' : 'px-3.5 py-3'
+                    }`}
+                    style={{
+                      backgroundColor: 'var(--bg-card)',
+                      borderColor: willZip ? 'var(--accent-ring)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Archive className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                          {t('converter.asZipLabel')}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--text-muted)]">
+                          {autoZipNotice ? t('converter.asZipAutoNote') : t('converter.asZipHint')}
+                        </p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      id="converter-aszip-toggle"
+                      size="sm"
+                      checked={willZip}
+                      disabled={autoZipNotice}
+                      ariaLabel={t('converter.asZipLabel')}
+                      onChange={(next) => {
+                        setAsZip(next);
+                        setActivePresetId(null);
+                      }}
+                    />
+                  </div>
+
+                  <AnimatePresence initial={false}>
+                    {showMergePdf && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden"
+                      >
+                        <div
+                          className={`sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border transition-colors ${
+                            isCompact ? 'px-3 py-2.5' : 'px-3.5 py-3'
+                          }`}
+                          style={{
+                            backgroundColor: 'var(--bg-card)',
+                            borderColor: effectiveMergePdf
+                              ? 'var(--accent-ring)'
+                              : 'var(--border-subtle)',
+                          }}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <Layers
+                              className="h-4 w-4 shrink-0"
+                              style={{ color: 'var(--accent)' }}
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                                {t('converter.mergePdfLabel')}
+                              </p>
+                              <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                {t('converter.mergePdfHint')}
+                              </p>
+                            </div>
+                          </div>
+                          <ToggleSwitch
+                            id="converter-mergepdf-toggle"
+                            size="sm"
+                            checked={effectiveMergePdf}
+                            ariaLabel={t('converter.mergePdfLabel')}
+                            onChange={setMergePdf}
+                          />
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <div
+                    className={`sift-inset-highlight flex items-center justify-between gap-3 rounded-xl border transition-colors ${
+                      isCompact ? 'px-3 py-2.5' : 'px-3.5 py-3'
+                    }`}
+                    style={{
+                      backgroundColor: 'var(--bg-card)',
+                      borderColor: stripMetadata ? 'var(--accent-ring)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Shield className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                          {t('converter.stripMetadataLabel')}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--text-muted)]">
+                          {t('converter.stripMetadataHint')}
+                        </p>
+                      </div>
+                    </div>
+                    <ToggleSwitch
+                      id="advanced-strip-metadata"
+                      size="sm"
+                      checked={stripMetadata}
+                      ariaLabel={t('converter.stripMetadataLabel')}
+                      onChange={setStripMetadata}
+                    />
+                  </div>
+                </div>
+
+                {/* Accordéon animé : Options avancées */}
+                <div className="sift-inset-highlight overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
+                  <button
+                    id="advanced-options-toggle"
+                    type="button"
+                    aria-expanded={advancedOpen}
+                    onClick={() => setAdvancedOpen((prev) => !prev)}
+                    className={`flex w-full items-center justify-between gap-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.03] ${
+                      isCompact ? 'px-3 py-2.5' : 'px-3.5 py-3'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span>{t('converter.advancedTitle')}</span>
+                      {hasCustomAdvanced && (
+                        <span
+                          className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          {t('converter.advancedActive')}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150 ${
+                        advancedOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {advancedOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.18 }}
+                        className="overflow-hidden border-t border-[var(--border-subtle)]"
+                      >
+                        <div className="space-y-3 p-3.5">
+                          <div>
+                            <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                              {t('converter.resizeLabel')}
+                            </p>
+                            <div className="mt-1.5 grid grid-cols-2 gap-2">
+                              <input
+                                id="advanced-max-width"
+                                type="number"
+                                min={1}
+                                max={16000}
+                                value={maxWidth}
+                                onChange={(e) => setMaxWidth(e.target.value)}
+                                placeholder={`${t('converter.maxWidthLabel')} (1920)`}
+                                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                              />
+                              <input
+                                id="advanced-max-height"
+                                type="number"
+                                min={1}
+                                max={16000}
+                                value={maxHeight}
+                                onChange={(e) => setMaxHeight(e.target.value)}
+                                placeholder={`${t('converter.maxHeightLabel')} (1080)`}
+                                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <label
+                                htmlFor="advanced-rename-pattern"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-secondary)]"
+                              >
+                                <Tag className="h-3 w-3" style={{ color: 'var(--accent)' }} />
+                                <span>{t('converter.renameLabel')}</span>
+                              </label>
+                              <div className="flex items-center gap-1">
+                                {['{name}', '{date}', '{index}'].map((token) => (
+                                  <button
+                                    key={token}
+                                    id={`insert-token-${token.slice(1, -1)}`}
+                                    type="button"
+                                    onClick={() => insertRenameToken(token)}
+                                    className="rounded border border-[var(--border-subtle)] bg-[var(--bg-app)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                                  >
+                                    +{token}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <input
+                              id="advanced-rename-pattern"
+                              type="text"
+                              value={renamePattern}
+                              onChange={(e) => setRenamePattern(e.target.value)}
+                              placeholder="{date}_{name}_{index}"
+                              className="mt-1.5 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                            />
+                            <p
+                              id="advanced-rename-preview"
+                              className="mt-1 truncate text-[11px] text-[var(--text-muted)]"
+                            >
+                              {t('converter.renamePreview')}{' '}
+                              <span className="font-mono font-semibold text-[var(--text-primary)]">
+                                {renamePreviewFilename}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
             </div>
 
-            {/* Footer fixe : Carte de résumé en direct + Résultat animé + Bouton Convertir */}
+            {/* Footer fixe : Carte de résumé enrichie (avec estimation poids) + Résultat animé + Bouton Convertir */}
             <div className="sift-inset-highlight shrink-0 space-y-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-card)]/95 p-3.5">
               {/* Carte de résumé en direct du pipeline */}
               <div
                 id="converter-live-summary"
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-[11px]"
+                className="sift-inset-highlight space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3.5 py-2.5 text-[11px]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="flex flex-wrap items-center gap-1 font-mono font-semibold">
-                    <span className="text-[var(--text-secondary)]">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono font-semibold">
+                    <span className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
                       {files.length > 0
                         ? files.length === 1
                           ? `.${(analysis.enrichedFiles[0]?.ext || 'FILE').toUpperCase()}`
@@ -2289,7 +2907,12 @@ export default function ConverterSection({
                         : 'SOURCE'}
                     </span>
                     <ArrowRight className="h-3 w-3 text-[var(--text-muted)]" />
-                    <span style={{ color: 'var(--accent)' }}>{summaryFormatLabel}</span>
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[10px] font-bold"
+                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    >
+                      {summaryFormatLabel}
+                    </span>
                     <span className="text-[var(--text-muted)]">·</span>
                     <span className="text-[var(--text-primary)] tabular-nums">{quality}%</span>
                     {stripMetadata && (
@@ -2310,17 +2933,55 @@ export default function ConverterSection({
                     )}
                   </div>
 
-                  {files.length > 0 ? (
+                  {files.length > 0 && activeEstimatedBytes ? (
+                    <div
+                      id="converter-size-estimate"
+                      title={t('converter.summaryEstimateTitle')}
+                      className="flex items-center gap-1.5 font-mono text-[10px] tabular-nums"
+                    >
+                      <span className="text-[var(--text-muted)]">
+                        {formatFileSize(analysis.totalInputBytes, lang)}
+                      </span>
+                      <ArrowRight className="h-2.5 w-2.5 text-[var(--text-muted)]" />
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        ~{formatFileSize(activeEstimatedBytes, lang)}
+                      </span>
+                      {estimatedDeltaPct !== null && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                            estimatedDeltaPct < 0
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : estimatedDeltaPct > 0
+                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                                : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {estimatedDeltaPct > 0 ? `+${estimatedDeltaPct}%` : `${estimatedDeltaPct}%`}
+                        </span>
+                      )}
+                    </div>
+                  ) : files.length > 0 ? (
                     <span className="font-mono text-[10px] font-medium text-[var(--text-muted)] tabular-nums">
                       {formatFileSize(analysis.totalInputBytes, lang)}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                      {t(`converter.qualityTiers.${qualityTier}`)}
+                    </span>
+                  )}
                 </div>
 
-                <p className="mt-1 truncate font-mono text-[10px] text-[var(--text-muted)]">
-                  {t('converter.summaryOutputLabel')}{' '}
-                  <span className="text-[var(--text-secondary)]">{summaryOutputName}</span>
-                </p>
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-1.5">
+                  <p className="min-w-0 truncate font-mono text-[10px] text-[var(--text-muted)]">
+                    {t('converter.summaryOutputLabel')}{' '}
+                    <span className="text-[var(--text-secondary)]">{summaryOutputName}</span>
+                  </p>
+                  {files.length === 0 ? (
+                    <span className="hidden shrink-0 text-[10px] text-[var(--text-muted)] sm:inline">
+                      {t('converter.summaryReadyIdle')}
+                    </span>
+                  ) : null}
+                </div>
               </div>
 
               {/* Bandeau de résultat animé avec économies & actions directes */}

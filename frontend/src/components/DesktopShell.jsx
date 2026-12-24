@@ -14,7 +14,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePreferences } from '../context/PreferencesContext.jsx';
@@ -42,6 +42,36 @@ function formatSavedBytes(bytes, lang) {
   if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} ${unitKB}`;
   if (num < 1024 * 1024 * 1024) return `${(num / (1024 * 1024)).toFixed(2)} ${unitMB}`;
   return `${(num / (1024 * 1024 * 1024)).toFixed(2)} ${unitGB}`;
+}
+
+function AnimatedSavedBytes({ bytes, lang, reducedMotion }) {
+  const target = Math.max(0, Number(bytes || 0));
+  const [displayed, setDisplayed] = useState(target);
+  const prevTargetRef = useRef(target);
+
+  useEffect(() => {
+    const startVal = prevTargetRef.current;
+    prevTargetRef.current = target;
+    if (reducedMotion || startVal === target) return undefined;
+
+    let frame = 0;
+    const totalFrames = 18;
+    let rafId = 0;
+    const step = () => {
+      frame += 1;
+      const eased = 1 - Math.pow(1 - frame / totalFrames, 3);
+      setDisplayed(Math.round(startVal + (target - startVal) * eased));
+      if (frame < totalFrames) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        setDisplayed(target);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, reducedMotion]);
+
+  return <>{formatSavedBytes(reducedMotion ? target : displayed, lang)}</>;
 }
 
 /**
@@ -114,7 +144,10 @@ export default function DesktopShell({
         ? t('shell.statusWatching').replace('{count}', String(activeWatchCount))
         : t('shell.statusReady');
 
-  const savedLabel = formatSavedBytes(totalSavedBytes, lang);
+  const hasSavedBytes = Number(totalSavedBytes || 0) > 0;
+  const savedTooltip = hasSavedBytes
+    ? `${t('shell.savedSpaceLabel')} : ${formatSavedBytes(totalSavedBytes, lang)}`
+    : `${t('shell.savedSpaceLabel')} — ${t('shell.noConversionsYet')}`;
 
   return (
     <div
@@ -305,23 +338,35 @@ export default function DesktopShell({
                 id="sidebar-saved-widget"
                 type="button"
                 onClick={() => onSelectView('history')}
-                title={`${t('shell.savedSpaceLabel')} : ${savedLabel}`}
+                title={savedTooltip}
                 className={`sift-inset-highlight group flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] text-left transition-colors hover:border-[var(--border-hover)] ${
                   collapsed ? 'h-8 w-8 justify-center' : 'min-w-0 flex-1 px-2.5 py-1.5'
                 }`}
               >
                 <HardDrive
-                  className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:scale-105"
-                  style={{ color: totalSavedBytes > 0 ? '#10b981' : 'var(--accent)' }}
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform group-hover:scale-105 ${
+                    hasSavedBytes ? '' : 'text-[var(--text-muted)]'
+                  }`}
+                  style={hasSavedBytes ? { color: '#10b981' } : undefined}
                 />
                 {!collapsed ? (
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[10px] font-medium leading-tight text-[var(--text-muted)]">
                       {t('shell.savedSpaceLabel')}
                     </p>
-                    <p className="truncate font-mono text-[11px] font-bold leading-tight text-[var(--text-primary)] tabular-nums">
-                      {savedLabel}
-                    </p>
+                    {hasSavedBytes ? (
+                      <p className="truncate font-mono text-[11px] font-bold leading-tight text-[var(--text-primary)] tabular-nums">
+                        <AnimatedSavedBytes
+                          bytes={totalSavedBytes}
+                          lang={lang}
+                          reducedMotion={reducedMotion}
+                        />
+                      </p>
+                    ) : (
+                      <p className="truncate text-[11px] font-medium leading-tight text-[var(--text-secondary)]">
+                        {t('shell.noConversionsYet')}
+                      </p>
+                    )}
                   </div>
                 ) : null}
               </button>

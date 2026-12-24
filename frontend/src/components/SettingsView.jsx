@@ -49,6 +49,116 @@ const PERF_KEYS = [
   { id: 'turbo', icon: Zap },
 ];
 
+function MiniWindowSurface({ dark }) {
+  const bgApp = dark ? '#090B10' : '#F4F6FA';
+  const bgPanel = dark ? '#0F131B' : '#FFFFFF';
+  const bgCard = dark ? '#161D2B' : '#FFFFFF';
+  const border = dark ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.11)';
+  const line = dark ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.18)';
+  const lineSoft = dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.09)';
+
+  return (
+    <div
+      className="flex h-full w-full flex-col overflow-hidden"
+      style={{ backgroundColor: bgApp }}
+    >
+      {/* Mini TitleBar */}
+      <div
+        className="flex h-3.5 shrink-0 items-center justify-between px-2"
+        style={{ backgroundColor: bgPanel, borderBottom: `1px solid ${border}` }}
+      >
+        <div className="flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+          <span className="h-1 w-4 rounded-full" style={{ backgroundColor: line }} />
+        </div>
+        <span className="h-1.5 w-9 rounded-full" style={{ backgroundColor: lineSoft }} />
+        <div className="flex items-center gap-0.5">
+          <span className="h-1 w-1 rounded-full" style={{ backgroundColor: line }} />
+          <span className="h-1 w-1 rounded-full" style={{ backgroundColor: line }} />
+        </div>
+      </div>
+
+      {/* Mini Body */}
+      <div className="flex min-h-0 flex-1">
+        {/* Mini Sidebar */}
+        <div
+          className="flex w-7 shrink-0 flex-col gap-1.5 p-1.5"
+          style={{ backgroundColor: bgPanel, borderRight: `1px solid ${border}` }}
+        >
+          <span
+            className="h-1.5 w-full rounded-sm"
+            style={{ backgroundColor: 'var(--accent)' }}
+          />
+          <span className="h-1 w-3/4 rounded-sm" style={{ backgroundColor: lineSoft }} />
+          <span className="h-1 w-4/5 rounded-sm" style={{ backgroundColor: lineSoft }} />
+        </div>
+
+        {/* Mini Studio 2-pane */}
+        <div className="grid min-h-0 flex-1 grid-cols-12 gap-1.5 p-1.5">
+          <div className="col-span-7 flex flex-col gap-1">
+            <div
+              className="flex flex-1 items-center justify-center rounded-md border border-dashed"
+              style={{ backgroundColor: bgPanel, borderColor: border }}
+            >
+              <span
+                className="h-2.5 w-2.5 rounded-md opacity-75"
+                style={{ backgroundColor: 'var(--accent-soft)', border: '1px solid var(--accent)' }}
+              />
+            </div>
+            <div className="grid grid-cols-4 gap-0.5">
+              <span className="h-1.5 rounded-xs" style={{ backgroundColor: 'var(--accent)' }} />
+              <span className="h-1.5 rounded-xs" style={{ backgroundColor: bgCard, border: `1px solid ${border}` }} />
+              <span className="h-1.5 rounded-xs" style={{ backgroundColor: bgCard, border: `1px solid ${border}` }} />
+              <span className="h-1.5 rounded-xs" style={{ backgroundColor: bgCard, border: `1px solid ${border}` }} />
+            </div>
+          </div>
+          <div
+            className="col-span-5 flex flex-col justify-between rounded-md p-1"
+            style={{ backgroundColor: bgPanel, border: `1px solid ${border}` }}
+          >
+            <div className="space-y-1">
+              <span className="block h-1 w-2/3 rounded-full" style={{ backgroundColor: line }} />
+              <div className="h-1 w-full overflow-hidden rounded-full" style={{ backgroundColor: lineSoft }}>
+                <span className="block h-full w-3/4 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+              </div>
+              <span className="block h-1 w-1/2 rounded-full" style={{ backgroundColor: lineSoft }} />
+            </div>
+            <span
+              className="block h-2 w-full rounded-sm"
+              style={{ backgroundColor: 'var(--accent)' }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ThemeWireframePreview({ mode }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none relative h-[78px] w-full select-none overflow-hidden rounded-lg border border-[var(--border-hover)] shadow-xs"
+    >
+      {mode === 'dark' ? (
+        <MiniWindowSurface dark />
+      ) : mode === 'light' ? (
+        <MiniWindowSurface dark={false} />
+      ) : (
+        <div className="relative h-full w-full">
+          <div className="absolute inset-0" style={{ clipPath: 'inset(0 50% 0 0)' }}>
+            <MiniWindowSurface dark />
+          </div>
+          <div className="absolute inset-0" style={{ clipPath: 'inset(0 0 0 50%)' }}>
+            <MiniWindowSurface dark={false} />
+          </div>
+          <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/30 shadow-[0_0_4px_rgba(0,0,0,0.4)]" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -61,7 +171,7 @@ function downloadBlob(blob, filename) {
 }
 
 /**
- * Vue Réglages dédiée de Sift Desktop ++ / Portable (5 onglets animés).
+ * Vue Réglages dédiée de Sift Desktop ++ / Portable (5 onglets alignés et centrés).
  */
 export default function SettingsView({
   runtimeMode,
@@ -244,8 +354,8 @@ export default function SettingsView({
         isCompact ? 'p-3' : 'p-5'
       }`}
     >
-      {/* En-tête + onglets animés */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3.5">
+      {/* En-tête + barre d'onglets alignés sur max-w-4xl centré */}
+      <div className="mx-auto w-full max-w-4xl shrink-0 space-y-3.5 border-b border-[var(--border-subtle)] pb-4">
         <div>
           <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
             {t('settings.title')}
@@ -254,8 +364,9 @@ export default function SettingsView({
         </div>
 
         <div
+          id="settings-tablist"
           role="tablist"
-          className="sift-inset-highlight flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1"
+          className="sift-inset-highlight grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1 sm:flex sm:items-center"
         >
           {TABS.map((tab) => {
             const Icon = tab.icon;
@@ -268,7 +379,7 @@ export default function SettingsView({
                 aria-selected={active}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`relative flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:flex-auto ${
                   active
                     ? 'text-[var(--text-primary)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -278,11 +389,17 @@ export default function SettingsView({
                   <motion.span
                     layoutId="settings-tab-pill"
                     transition={{ type: 'spring', stiffness: 520, damping: 36 }}
-                    className="sift-inset-highlight absolute inset-0 rounded-lg bg-[var(--bg-card)] shadow-sm"
+                    className="sift-inset-highlight absolute inset-0 rounded-lg border shadow-sm"
+                    style={{
+                      backgroundColor: 'var(--bg-card)',
+                      borderColor: 'var(--accent-ring)',
+                      boxShadow:
+                        'inset 0 1px 0 rgba(255,255,255,0.08), 0 0 0 1px var(--accent-soft), 0 2px 8px -2px rgba(0,0,0,0.22)',
+                    }}
                   />
                 )}
                 <Icon
-                  className="relative z-10 h-3.5 w-3.5"
+                  className="relative z-10 h-3.5 w-3.5 shrink-0"
                   style={active ? { color: 'var(--accent)' } : undefined}
                 />
                 <span className="relative z-10">{t(`settings.tabs.${tab.id}`)}</span>
@@ -292,9 +409,9 @@ export default function SettingsView({
         </div>
       </div>
 
-      {/* Corps scrollable en interne */}
-      <div className="sift-scroll mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
-        <div className="mx-auto max-w-3xl">
+      {/* Corps scrollable en interne aligné sur max-w-4xl centré */}
+      <div className="sift-scroll-thin mt-4 min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-4xl pb-4">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
@@ -307,7 +424,7 @@ export default function SettingsView({
               {/* ONGLET 1 : APPARENCE */}
               {activeTab === 'appearance' && (
                 <>
-                  {/* Thème : Sombre / Clair / Système */}
+                  {/* Thème : Sombre / Clair / Système avec mini-aperçu graphique */}
                   <div className="sift-elevated rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5">
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">
                       {t('settings.themeTitle')}
@@ -315,7 +432,7 @@ export default function SettingsView({
                     <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {t('settings.themeDesc')}
                     </p>
-                    <div className="mt-3.5 grid gap-2.5 sm:grid-cols-3">
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
                       {[
                         { id: 'dark', icon: Moon, label: t('settings.themeDark') },
                         { id: 'light', icon: Sun, label: t('settings.themeLight') },
@@ -329,23 +446,41 @@ export default function SettingsView({
                             id={`settings-theme-${opt.id}`}
                             type="button"
                             onClick={() => setThemeMode(opt.id)}
-                            className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-xs font-semibold transition-all ${
+                            className={`sift-inset-highlight group flex flex-col gap-2.5 rounded-xl border p-2.5 text-left text-xs font-semibold transition-all ${
                               active
-                                ? 'border-[var(--accent)] bg-[var(--bg-card)] text-[var(--text-primary)]'
-                                : 'border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-[var(--border-hover)]'
+                                ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:border-[var(--border-hover)] hover:text-[var(--text-primary)]'
                             }`}
-                            style={active ? { backgroundColor: 'var(--accent-soft)' } : undefined}
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: 'var(--accent-soft)',
+                                    boxShadow: '0 0 0 1px var(--accent-ring)',
+                                  }
+                                : undefined
+                            }
                           >
-                            <span className="inline-flex items-center gap-2">
-                              <Icon
-                                className="h-4 w-4"
-                                style={active ? { color: 'var(--accent)' } : undefined}
-                              />
-                              <span>{opt.label}</span>
-                            </span>
-                            {active && (
-                              <Check className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                            )}
+                            <ThemeWireframePreview mode={opt.id} />
+
+                            <div className="flex w-full items-center justify-between px-1">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Icon
+                                  className="h-3.5 w-3.5"
+                                  style={active ? { color: 'var(--accent)' } : undefined}
+                                />
+                                <span>{opt.label}</span>
+                              </span>
+                              {active ? (
+                                <span
+                                  className="flex h-4 w-4 items-center justify-center rounded-full text-white"
+                                  style={{ backgroundColor: 'var(--accent)' }}
+                                >
+                                  <Check className="h-2.5 w-2.5" />
+                                </span>
+                              ) : (
+                                <span className="h-4 w-4 rounded-full border border-[var(--border-hover)] opacity-45 transition-opacity group-hover:opacity-80" />
+                              )}
+                            </div>
                           </button>
                         );
                       })}
