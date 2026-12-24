@@ -112,7 +112,7 @@ export default function App() {
   const handleCheckUpdates = useCallback(
     async ({ silent = false } = {}) => {
       setUpdateState((prev) => ({ ...prev, checking: true }));
-      const currentVersion = systemInfo?.version || '3.0.0';
+      const currentVersion = systemInfo?.version || '3.1.0';
       const result = await checkForAppUpdate(currentVersion);
       if (silent && result.status === 'offline') {
         setUpdateState((prev) => ({ checking: false, result: prev.result }));

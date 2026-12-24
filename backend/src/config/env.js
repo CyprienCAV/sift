@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 // Racine du dossier /backend (indépendant du répertoire d'exécution et compatible Windows)
 export const BACKEND_ROOT = path.resolve(__dirname, '..', '..');
 export const PROJECT_ROOT = path.resolve(BACKEND_ROOT, '..');
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '3.1.0';
 
 // Charge backend/.env s'il existe
 dotenv.config({ path: path.join(BACKEND_ROOT, '.env'), quiet: true });

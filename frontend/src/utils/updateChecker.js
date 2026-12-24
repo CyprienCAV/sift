@@ -32,7 +32,7 @@ export function compareSemver(a, b) {
  * Interroge GitHub Releases pour vérifier si une version plus récente de Sift est disponible.
  * Échoue proprement et silencieusement après timeout court si hors-ligne.
  */
-export async function checkForAppUpdate(currentVersion = '3.0.0', { timeoutMs = 4500 } = {}) {
+export async function checkForAppUpdate(currentVersion = '3.1.0', { timeoutMs = 4500 } = {}) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
